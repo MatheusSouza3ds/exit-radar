@@ -1,5 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Exit Radar — Can you actually sell?</title>
+<!-- Analytics (GoatCounter, privacy-friendly, no cookies): create a free account at goatcounter.com,
+     then replace REPLACE_WITH_GOATCOUNTER_CODE below with your site code and uncomment the script tag.
+     Until then analytics is fully disabled and track() calls no-op safely.
+<script data-goatcounter="https://REPLACE_WITH_GOATCOUNTER_CODE.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+-->
 <meta name="description" content="Paste a token, enter your position size, and see the estimated exit: liquidity, slippage, max safe size and the verdict in one screen.">
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07090d;color:#eef2f5}
@@ -30,8 +35,8 @@ button.ghost{background:#162231;color:#dbe7f3;border:1px solid #2a3d55}
 
 <div class="card">
 <div class="presets">
-<button class="ghost" onclick="preset('4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL',30)">Try KNEL · $30</button>
-<button class="ghost" onclick="preset('DhtquuK4LEWH2J21DFr2sso5EEyiwZdfR1CJrNGspump',30)">Try Albert · $30</button>
+<button class="ghost" onclick="preset('4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL',30,'KNEL')">Try KNEL · $30</button>
+<button class="ghost" onclick="preset('DhtquuK4LEWH2J21DFr2sso5EEyiwZdfR1CJrNGspump',30,'Albert')">Try Albert · $30</button>
 <button class="ghost" onclick="showManual()">Try OFC on OKX · $10,000 book</button>
 </div>
 <label>Token address (DEX)</label><input id="addr" placeholder="Paste token contract address">
@@ -75,16 +80,42 @@ button.ghost{background:#162231;color:#dbe7f3;border:1px solid #2a3d55}
 </div>
 
 <div class="card">
-<h2 style="margin:0">Join the waitlist</h2>
-<p class="note">Paid plans are not open yet — this is a waitlist, not a checkout. Leave an email and you are first in line when alerts and CEX book checks ship. For now your email is only saved in this browser; nothing is sent anywhere until the real backend exists.</p>
-<div class="wait"><div><label>Email</label><input id="waitEmail" type="email" placeholder="you@example.com"></div>
-<button onclick="joinWaitlist()">Join waitlist</button></div>
-<p class="note" id="waitStatus"></p>
+<h2 style="margin:0">Alerts are coming. Get in line.</h2>
+<p class="note">The free check stays free. Paid plans add the part that saves you money: watchlist alerts when liquidity drops, unlock + monitoring-tag warnings, and CEX book-depth checks. Plans are not open yet — this is a waitlist, not a checkout, and no card is asked. Join and you are first in line when alerts ship.</p>
+<div class="grid">
+<div><label>Email</label><input id="waitEmail" type="email" placeholder="you@example.com" autocomplete="email"></div>
+<div><label>Telegram or X handle (optional)</label><input id="waitHandle" type="text" placeholder="@yourhandle" autocomplete="off"></div>
+</div>
+<label>Which alert do you want most?</label>
+<select id="waitAlert">
+<option value="liquidity-drop">Liquidity dropping on my tokens</option>
+<option value="unlock-tag">Unlock / monitoring-tag / delisting warnings</option>
+<option value="cex-book">CEX book-depth checks (can I exit on OKX/MEXC?)</option>
+<option value="all">All of it</option>
+</select>
+<button onclick="joinWaitlist()">Join the waitlist →</button>
+<p class="note" id="waitStatus">We only use this to email you when alerts open. No spam, no selling your data.</p>
 </div>
 
 <p class="note" style="margin-top:22px">Exit Radar by Matheus / Jose. No wallet connection. No fake returns. Just the exit. Estimates use a simple constant-product approximation of the deepest DEX pool — real proceeds depend on pool type, fees, MEV, other sellers and timing. Not financial advice.</p>
 </div>
 <script>
+// ===== Week-1 config (Matheus: only these two values need you) =====
+// 1) Waitlist: put the email that should receive signups here. Signups POST to
+//    FormSubmit's AJAX endpoint; the first signup triggers an activation email
+//    to that inbox — click the link in it once and every later signup arrives
+//    by email. Until this is replaced, the form saves locally and offers a
+//    prefilled mailto: instead of pretending a server received it.
+const WAITLIST_EMAIL='caroluba2220@gmail.com';
+// 2) Analytics: GoatCounter site code goes in the commented script tag in <head>.
+const GOATCOUNTER_CODE='REPLACE_WITH_GOATCOUNTER_CODE';
+function track(name){
+ try{
+  if(window.goatcounter&&typeof window.goatcounter.count==='function'&&GOATCOUNTER_CODE.indexOf('REPLACE')!==0){
+   window.goatcounter.count({path:'event/'+name,title:name,event:true});
+  }
+ }catch(e){/* analytics must never break the tool */}
+}
 const $=id=>document.getElementById(id);
 const fmt=n=>n==null||isNaN(n)?'—':'$'+Number(n).toLocaleString('en-US',{maximumFractionDigits:n<10?2:0});
 const SNAPSHOT_TIME='19/12/2026 19:13 BRT';
@@ -92,8 +123,8 @@ const SNAPSHOT={
  '4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL':{baseToken:{symbol:'KNEL'},chainId:'solana',dexId:'meteora',priceUsd:'0.00001333',marketCap:11834,liquidity:{usd:7688.67},volume:{h24:8944.08}},
  'DhtquuK4LEWH2J21DFr2sso5EEyiwZdfR1CJrNGspump':{baseToken:{symbol:'Albert'},chainId:'solana',dexId:'pumpswap',priceUsd:'0.000001145',marketCap:1146,liquidity:{usd:1225.43},volume:{h24:8.52}}
 };
-function preset(a,p){$('addr').value=a;$('pos').value=p;check()}
-function showManual(){$('manual').classList.remove('hidden');$('manual').scrollIntoView({behavior:'smooth'})}
+function preset(a,p,name){track('preset_clicked');$('addr').value=a;$('pos').value=p;check()}
+function showManual(){track('preset_clicked');$('manual').classList.remove('hidden');$('manual').scrollIntoView({behavior:'smooth'})}
 
 async function fetchPair(a){
  // 1) Hosted path: our own serverless proxy (no CORS, works for any token).
@@ -152,10 +183,11 @@ async function check(){
  $('share').textContent='$'+sym+' exit check: '+fmt(pos)+' position → ~'+fmt(out)+' out (−'+(slip*100).toFixed(1)+'% slippage). Pool liquidity '+fmt(liq)+' vs '+fmt(mcap)+' mcap. Max size under 5% slippage: ~'+fmt(max5)+'. entering is easy. can you actually sell?';
  $('status').textContent='Pair: '+(p.dexId||'DEX')+' · price $'+(p.priceUsd||'—')+' · '+source+'. Estimate, not a guarantee.';
  saveHist({t:Date.now(),addr:a,sym:sym,pos:pos,out:out,slip:slip,verdict:v});
+ track('check_run');
 }
 function copyShare(){
  const txt=$('share').textContent;
- if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{$('status').textContent='Verdict copied.'},()=>{$('status').textContent='Copy failed — select the text manually.'})}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{track('verdict_copied');$('status').textContent='Verdict copied.'},()=>{$('status').textContent='Copy failed — select the text manually.'})}
  else{$('status').textContent='Copy not available here — select the text manually.'}
 }
 // Recent checks (localStorage only)
@@ -181,15 +213,45 @@ function renderHist(){
   li.appendChild(left);li.appendChild(btn);ul.appendChild(li);
  });
 }
-// Waitlist (localStorage only — no backend yet, and the copy says so)
-function joinWaitlist(){
+// Waitlist: real capture via FormSubmit once WAITLIST_EMAIL is set.
+// Placeholder still set -> save locally + offer prefilled mailto, honestly labeled.
+async function joinWaitlist(){
  const email=$('waitEmail').value.trim();
+ const handle=$('waitHandle').value.trim();
+ const alertWanted=$('waitAlert').value;
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('waitStatus').textContent='That email does not look valid — check it and try again.';return}
+ const entry={email:email,handle:handle,alert:alertWanted,t:new Date().toISOString(),source:'exit-radar-waitlist'};
+ // Always keep a local copy on this device.
  let list=[];try{list=JSON.parse(localStorage.getItem('exitRadarWaitlist')||'[]')}catch(e){}
- if(!list.includes(email))list.push(email);
+ if(!list.some(x=>(typeof x==='string'?x:x.email)===email))list.push(entry);
  try{localStorage.setItem('exitRadarWaitlist',JSON.stringify(list))}catch(e){}
- $('waitStatus').textContent='You are on the list (saved in this browser for now — we will wire real email capture before launch).';
- $('waitEmail').value='';
+ track('waitlist_submit');
+ if(WAITLIST_EMAIL.indexOf('REPLACE')===0){
+  // No destination configured yet: do not fake a server signup.
+  const subject=encodeURIComponent('Exit Radar waitlist signup');
+  const body=encodeURIComponent('Email: '+email+'\nHandle: '+(handle||'-')+'\nAlert wanted most: '+alertWanted);
+  $('waitStatus').innerHTML='Saved on this device. Email capture is not switched on yet, so to actually join, send us this prefilled email: <a href="mailto:?subject='+subject+'&body='+body+'" style="color:#3dff8f">open email draft</a> (add the recipient shown on the Jose profile). We will not claim you are signed up until it reaches us.';
+  return;
+ }
+ $('waitStatus').textContent='Sending…';
+ try{
+  const r=await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(WAITLIST_EMAIL),{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Accept':'application/json'},
+   body:JSON.stringify({email:email,handle:handle||'-',alert_wanted:alertWanted,source:'exit-radar-waitlist',_subject:'Exit Radar waitlist signup'})
+  });
+  const j=await r.json().catch(()=>({}));
+  if(r.ok&&(j.success===true||j.success==='true')){
+   $('waitStatus').textContent='You are on the list. We will email you when alerts open — no spam before that.';
+   $('waitEmail').value='';$('waitHandle').value='';
+  }else{
+   throw new Error('FormSubmit did not confirm');
+  }
+ }catch(e){
+  const subject=encodeURIComponent('Exit Radar waitlist signup');
+  const body=encodeURIComponent('Email: '+email+'\nHandle: '+(handle||'-')+'\nAlert wanted most: '+alertWanted);
+  $('waitStatus').innerHTML='The signup service did not confirm, so we have NOT registered you server-side yet. Your details are saved on this device — send them with this prefilled email instead: <a href="mailto:'+WAITLIST_EMAIL+'?subject='+subject+'&body='+body+'" style="color:#3dff8f">open email draft</a>.';
+ }
 }
 renderHist();
 </script></body></html>

@@ -10,9 +10,9 @@ estimate, and a shareable verdict text for X.
 
 Built for Matheus / Jose (@Joseh2gq, Tiny Caps Hunter). No wallet connection,
 no fake returns, no payment integration yet. Pricing on the page: **US$19/mo
-Trader**, **US$29/mo Tiny-cap hunter**, with an honest waitlist capture (emails
-are stored in the visitor's `localStorage` only until a real backend exists —
-the page copy says exactly that).
+Trader**, **US$29/mo Tiny-cap hunter**, with a real waitlist capture (FormSubmit
+AJAX once `WAITLIST_EMAIL` is set and activated; honest local-save + mailto
+fallback until then — see "Week 1 setup" below).
 
 ## How it works
 
@@ -25,8 +25,10 @@ the page copy says exactly that).
 - Front-end fallback chain: `/api/check` → direct Dexscreener fetch from the
   browser → embedded KNEL/Albert snapshots (19/12/2026 19:13 BRT, labeled as
   snapshots). The demo never hard-fails.
-- Recent checks and the waitlist live in `localStorage`. Nothing leaves the
-  visitor's browser except the token address being checked.
+- Recent checks live in `localStorage`. Waitlist signups POST to FormSubmit
+  once configured (placeholder fallback saves locally + offers a mailto).
+  Optional GoatCounter analytics (no cookies) is wired but disabled until a
+  site code is set; custom events no-op safely while it is off.
 
 ## The model (and its limits)
 
@@ -65,8 +67,10 @@ This folder is deploy-ready whenever he wants it; nothing has been published.
 ## Next steps (in rough order)
 
 1. **Custom domain** (e.g. exitradar.xyz) pointed at the Vercel project.
-2. **Real waitlist backend** — store emails server-side (Vercel KV/Postgres or
-   a form service) and only then change the waitlist copy.
+2. **Waitlist activation** — set `WAITLIST_EMAIL`, click FormSubmit's
+   activation link, optionally enable GoatCounter (see "Week 1 setup").
+   A server-side store (Vercel KV/Postgres) only becomes necessary with the
+   backend phase, after the validation gate.
 3. **Payments** — Stripe (global, USD) and/or Asaas (Brazil, Pix/boleto) for
    the US$19/29 plans; gate alerts and CEX checks behind it.
 4. **Alerts backend** — scheduled jobs watching watchlist tokens for
@@ -75,3 +79,50 @@ This folder is deploy-ready whenever he wants it; nothing has been published.
 5. **CEX book-depth checks** — order-book depth (like the OFC-on-OKX case on
    the page) via public exchange APIs, behind the Tiny-cap hunter plan.
 6. **Shareable verdict cards** — generated image per check for X posts.
+
+## Week 1 setup (waitlist + analytics) — what Matheus needs to do
+
+Implemented locally on 2026-12-19 (phase 5a of `PLANO-MONETIZACAO.md`).
+Nothing here is published until Matheus approves pushing to GitHub.
+
+### (a) Turn on real waitlist capture — needs Matheus's email + one click
+
+1. Matheus tells Fred which email should receive signups.
+2. Fred sets `WAITLIST_EMAIL` at the top of the `<script>` in `index.html`
+   (currently the placeholder `REPLACE_WITH_MATHEUS_EMAIL`) and publishes.
+3. The first signup POSTs to FormSubmit's AJAX endpoint
+   (`https://formsubmit.co/ajax/<email>`); FormSubmit sends an **activation
+   email** to that inbox. Matheus clicks the activation link **once**.
+   After that, every signup arrives in that inbox as an email with the
+   visitor's email, optional Telegram/X handle, and which alert they want
+   most. No FormSubmit account/password needed; free tier.
+4. Until the placeholder is replaced, the form is honest: it saves the
+   signup in the visitor's browser and offers a prefilled `mailto:` draft,
+   explicitly saying email capture is not switched on yet. It never claims
+   a server received a signup that it didn't. Same honest fallback if
+   FormSubmit fails to confirm after activation.
+
+### (b) Analytics (optional, free) — GoatCounter
+
+1. Matheus creates a free account at goatcounter.com and picks a site code
+   (e.g. `exitradar` → `exitradar.goatcounter.com`).
+2. Fred puts the code in two places in `index.html`: the commented
+   GoatCounter `<script>` tag in `<head>` (uncomment it) and the
+   `GOATCOUNTER_CODE` constant. Then publish.
+3. GoatCounter is privacy-friendly: **no cookies, no personal data, no
+   cookie banner needed**. No Google Analytics anywhere.
+4. Custom events already wired (they no-op safely while analytics is off):
+   `check_run`, `verdict_copied`, `waitlist_submit`, `preset_clicked`.
+   Pageviews + referrers (X vs. direct vs. search) come automatically.
+
+### (c) How signups arrive and how to count them for the gate
+
+- Each signup = one email in Matheus's inbox (subject "Exit Radar waitlist
+  signup"). Count them weekly; that count is metric 4 of the validation
+  gate (100+ signups in ≤4 weeks is one of the three success criteria).
+- The "alert wanted most" field tells us which paid feature to build first;
+  explicit alert requests in X replies are counted manually (metric 5).
+- Visit → signup conversion = waitlist emails ÷ GoatCounter pageviews in
+  the same period (gate: ≥5% with 1,000+ visits).
+- Keep a simple weekly tally (visits, checks, copies, signups, alert
+  requests) as the plan's week-1 loop requires. Fred records; Matheus posts.
