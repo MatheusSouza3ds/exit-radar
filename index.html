@@ -1,0 +1,195 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exit Radar — Can you actually sell?</title>
+<meta name="description" content="Paste a token, enter your position size, and see the estimated exit: liquidity, slippage, max safe size and the verdict in one screen.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07090d;color:#eef2f5}
+.wrap{max-width:980px;margin:auto;padding:28px 18px 60px}
+.badge{display:inline-block;border:1px solid #263241;color:#9fb3c8;border-radius:999px;padding:6px 12px;font-size:13px}
+h1{font-size:clamp(38px,7vw,72px);line-height:.95;margin:18px 0 12px;letter-spacing:-.04em}
+h1 em{color:#3dff8f;font-style:normal}.sub{color:#a7b6c6;font-size:19px;line-height:1.5;max-width:720px}
+.card{background:#0d1219;border:1px solid #1e2a38;border-radius:20px;padding:20px;margin-top:22px}
+label{display:block;color:#9fb3c8;font-size:13px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.08em}
+input,select{width:100%;background:#070b10;border:1px solid #26364a;color:#fff;border-radius:12px;padding:14px;font-size:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+button{background:#3dff8f;color:#04120a;border:0;border-radius:12px;padding:15px 20px;font-weight:800;font-size:16px;cursor:pointer;margin-top:18px}
+button.ghost{background:#162231;color:#dbe7f3;border:1px solid #2a3d55}
+.presets{display:flex;flex-wrap:wrap;gap:8px}.presets button{margin:0;padding:9px 12px;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}}
+.stat{background:#090e14;border:1px solid #1c2938;border-radius:14px;padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:#8ea3b8;font-size:12px;text-transform:uppercase;letter-spacing:.07em}
+.verdict{font-size:26px;font-weight:900;margin:18px 0 6px}.ok{color:#3dff8f}.warn{color:#ffd166}.bad{color:#ff5d73}
+.note{color:#8ea3b8;line-height:1.55}.hidden{display:none}pre{white-space:pre-wrap;background:#070b10;border:1px solid #223248;border-radius:14px;padding:14px;color:#cfe0ef}
+.price{font-size:34px;font-weight:900}.small{color:#8ea3b8}
+.hist{list-style:none;margin:10px 0 0;padding:0}.hist li{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #1c2938;color:#cfe0ef;font-size:14px}
+.hist button{margin:0;padding:6px 10px;font-size:13px}
+.wait{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}@media(max-width:700px){.wait{grid-template-columns:1fr}}
+.wait button{margin:0}
+</style></head><body><div class="wrap">
+<span class="badge">EXIT RADAR</span>
+<h1>Entering is easy.<br><em>Can you actually sell?</em></h1>
+<p class="sub">Paste a token, enter your position size, and see the estimated exit before the market teaches you. Liquidity, slippage, max safe size and the verdict in one screen.</p>
+
+<div class="card">
+<div class="presets">
+<button class="ghost" onclick="preset('4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL',30)">Try KNEL · $30</button>
+<button class="ghost" onclick="preset('DhtquuK4LEWH2J21DFr2sso5EEyiwZdfR1CJrNGspump',30)">Try Albert · $30</button>
+<button class="ghost" onclick="showManual()">Try OFC on OKX · $10,000 book</button>
+</div>
+<label>Token address (DEX)</label><input id="addr" placeholder="Paste token contract address">
+<div class="grid"><div><label>Your position (USD at spot)</label><input id="pos" type="number" value="1000" min="1"></div>
+<div><label>What matters most?</label><select id="mode"><option value="one">Exit in one sell</option><option value="slices">Exit in slices</option></select></div></div>
+<button onclick="check()">Check my exit →</button>
+<p class="note" id="status">Live DEX data via Dexscreener. Estimate only — pools move, other sellers exist, and concentrated liquidity can differ from the simple constant-product model used here.</p>
+<div id="result" class="hidden">
+<div class="verdict" id="verdict"></div><p class="note" id="why"></p>
+<div class="stats">
+<div class="stat"><span>Token</span><b id="sToken">—</b></div><div class="stat"><span>Market cap / FDV</span><b id="sMcap">—</b></div>
+<div class="stat"><span>Pool liquidity</span><b id="sLiq">—</b></div><div class="stat"><span>24h volume</span><b id="sVol">—</b></div>
+<div class="stat"><span>You think you have</span><b id="sPos">—</b></div><div class="stat"><span>Estimated proceeds</span><b id="sOut">—</b></div>
+<div class="stat"><span>Exit slippage</span><b id="sSlip">—</b></div><div class="stat"><span>Liquidity / mcap</span><b id="sRatio">—</b></div>
+<div class="stat"><span>Max size ≤2% slip</span><b id="sMax2">—</b></div><div class="stat"><span>Max size ≤5% slip</span><b id="sMax5">—</b></div>
+<div class="stat"><span>Exit in 5 slices*</span><b id="sSlices">—</b></div><div class="stat"><span>Sliced slippage*</span><b id="sSliceSlip">—</b></div>
+</div>
+<p class="note">*Sliced estimate assumes arbitrage refills the pool between slices — a best case, not a promise. If nobody refills it, slicing changes nothing. Max safe size is the largest position whose estimated one-sell slippage stays under the limit, at today's pool depth.</p>
+<label>Shareable verdict for X</label><pre id="share"></pre>
+<button class="ghost" onclick="copyShare()">Copy verdict</button>
+</div></div>
+
+<div class="card hidden" id="manual">
+<h2>OFC on OKX — the book tells the truth</h2>
+<p class="note">Real snapshot we measured: bids within −1% ≈ $1,905 · within −2% ≈ $3,272 · within −5% ≈ $5,631 · all 400 visible bid levels ≈ $17,603. A $10,000 market sell fits on paper, but walks the book hard. A $10,000 market buy did not even fit in the visible asks ($6,826 total).</p>
+<div class="stats">
+<div class="stat"><span>Position</span><b>$10,000</b></div><div class="stat"><span>Est. proceeds</span><b>~$9,499</b></div>
+<div class="stat"><span>Est. slippage</span><b class="bad">−5.0%</b></div><div class="stat"><span>Verdict</span><b class="warn">LIMIT ONLY</b></div>
+</div><p class="note">This is the paid insight: not “is it early?”, but “what size can this market actually absorb — in and out?” CEX book-depth checks are part of the Tiny-cap hunter plan.</p></div>
+
+<div class="card" id="historyCard">
+<h2 style="margin:0">Recent checks</h2>
+<p class="note" id="historyEmpty">Nothing checked yet on this device. Your last checks stay here, in your browser only.</p>
+<ul class="hist" id="history"></ul>
+<button class="ghost hidden" id="clearHistory" onclick="clearHist()">Clear history</button>
+</div>
+
+<div class="grid">
+<div class="card"><div class="price">$19<span class="small">/mo</span></div><p class="note"><b style="color:#fff">Trader</b><br>Unlimited exit checks, watchlist alerts when liquidity drops, unlock + monitoring-tag warnings.</p></div>
+<div class="card"><div class="price">$29<span class="small">/mo</span></div><p class="note"><b style="color:#fff">Tiny-cap hunter</b><br>Everything above, CEX book-depth checks, max-safe-size calculator and shareable verdict cards.</p></div>
+</div>
+
+<div class="card">
+<h2 style="margin:0">Join the waitlist</h2>
+<p class="note">Paid plans are not open yet — this is a waitlist, not a checkout. Leave an email and you are first in line when alerts and CEX book checks ship. For now your email is only saved in this browser; nothing is sent anywhere until the real backend exists.</p>
+<div class="wait"><div><label>Email</label><input id="waitEmail" type="email" placeholder="you@example.com"></div>
+<button onclick="joinWaitlist()">Join waitlist</button></div>
+<p class="note" id="waitStatus"></p>
+</div>
+
+<p class="note" style="margin-top:22px">Exit Radar by Matheus / Jose. No wallet connection. No fake returns. Just the exit. Estimates use a simple constant-product approximation of the deepest DEX pool — real proceeds depend on pool type, fees, MEV, other sellers and timing. Not financial advice.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n==null||isNaN(n)?'—':'$'+Number(n).toLocaleString('en-US',{maximumFractionDigits:n<10?2:0});
+const SNAPSHOT_TIME='19/12/2026 19:13 BRT';
+const SNAPSHOT={
+ '4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL':{baseToken:{symbol:'KNEL'},chainId:'solana',dexId:'meteora',priceUsd:'0.00001333',marketCap:11834,liquidity:{usd:7688.67},volume:{h24:8944.08}},
+ 'DhtquuK4LEWH2J21DFr2sso5EEyiwZdfR1CJrNGspump':{baseToken:{symbol:'Albert'},chainId:'solana',dexId:'pumpswap',priceUsd:'0.000001145',marketCap:1146,liquidity:{usd:1225.43},volume:{h24:8.52}}
+};
+function preset(a,p){$('addr').value=a;$('pos').value=p;check()}
+function showManual(){$('manual').classList.remove('hidden');$('manual').scrollIntoView({behavior:'smooth'})}
+
+async function fetchPair(a){
+ // 1) Hosted path: our own serverless proxy (no CORS, works for any token).
+ try{
+  const r=await fetch('/api/check?address='+encodeURIComponent(a));
+  if(r.ok){const j=await r.json();if(j.pair)return{pair:j.pair,source:'live via Exit Radar API'}}
+ }catch(e){/* not hosted / offline — fall through */}
+ // 2) Direct Dexscreener from the browser.
+ const r=await fetch('https://api.dexscreener.com/latest/dex/tokens/'+encodeURIComponent(a));
+ const j=await r.json();
+ const pairs=(j.pairs||[]).sort((x,y)=>((y.liquidity&&y.liquidity.usd)||0)-((x.liquidity&&x.liquidity.usd)||0));
+ if(!pairs.length)throw new Error('No DEX pair found for that address.');
+ return{pair:pairs[0],source:'live via Dexscreener'};
+}
+
+async function check(){
+ const a=$('addr').value.trim(), pos=parseFloat($('pos').value);
+ if(!a||!(pos>0)){$('status').textContent='Paste a token address and a position size first.';return}
+ $('status').textContent='Checking live pools…';
+ let p=null, source='';
+ try{
+  const got=await fetchPair(a); p=got.pair; source=got.source;
+ }catch(e){
+  if(SNAPSHOT[a]){p=SNAPSHOT[a];source='offline snapshot from '+SNAPSHOT_TIME+' (live fetch unavailable here)'}
+  else{$('status').textContent='Could not check that one: '+e.message+' Try the KNEL or Albert buttons — they work offline with a snapshot from '+SNAPSHOT_TIME+'.';return}
+ }
+ const liq=(p.liquidity&&p.liquidity.usd)||0, mcap=p.marketCap||p.fdv||0, vol=(p.volume&&p.volume.h24)||0;
+ // Constant-product approximation: quote side ≈ half the pool.
+ // out = H*pos/(H+pos) with H=liq/2; slippage = pos/(H+pos).
+ const half=liq/2;
+ const out=half>0?half*pos/(half+pos):0;
+ const slip=pos?1-out/pos:1;
+ const ratio=mcap?liq/mcap:0;
+ // Max position with slippage <= s: pos = s*H/(1-s).
+ const maxFor=s=>half>0?s*half/(1-s):0;
+ const max2=maxFor(0.02), max5=maxFor(0.05);
+ // 5 slices, best case: pool refills between slices.
+ const slice=pos/5;
+ const slicedOut=half>0?5*(half*slice/(half+slice)):0;
+ const slicedSlip=pos?1-slicedOut/pos:1;
+ const slicedMode=$('mode').value==='slices';
+ let v,c,why;
+ if(slip<0.02&&ratio>0.05){v='🟢 EXIT LOOKS REAL';c='ok';why='Your size is small versus the pool. Still use a limit / slippage cap — thin pools can change in one block.'}
+ else if(slip<0.10){v='🟡 EXIT WITH CARE';c='warn';why='You can probably get out, but one market sell pays for it. Slice the exit and watch liquidity, not just price.'}
+ else{v='🔴 YOU ARE THE EXIT LIQUIDITY';c='bad';why='At this size the pool cannot absorb you cleanly. The screen price is not your money until someone else shows up.'}
+ if(slicedMode)why+=' Slicing into 5 could recover up to ~'+fmt(slicedOut-out)+' if arbitrage refills the pool between slices.';
+ $('result').classList.remove('hidden');
+ $('verdict').textContent=v;$('verdict').className='verdict '+c;$('why').textContent=why;
+ $('sToken').textContent=((p.baseToken&&p.baseToken.symbol)||'?')+' · '+(p.chainId||'');
+ $('sMcap').textContent=fmt(mcap);$('sLiq').textContent=fmt(liq);$('sVol').textContent=fmt(vol);
+ $('sPos').textContent=fmt(pos);$('sOut').textContent=fmt(out);
+ $('sSlip').textContent='−'+(slip*100).toFixed(1)+'%';$('sRatio').textContent=(ratio*100).toFixed(1)+'%';
+ $('sMax2').textContent=fmt(max2);$('sMax5').textContent=fmt(max5);
+ $('sSlices').textContent=fmt(slicedOut);$('sSliceSlip').textContent='−'+(slicedSlip*100).toFixed(1)+'%';
+ const sym=(p.baseToken&&p.baseToken.symbol)||'TOKEN';
+ $('share').textContent='$'+sym+' exit check: '+fmt(pos)+' position → ~'+fmt(out)+' out (−'+(slip*100).toFixed(1)+'% slippage). Pool liquidity '+fmt(liq)+' vs '+fmt(mcap)+' mcap. Max size under 5% slippage: ~'+fmt(max5)+'. entering is easy. can you actually sell?';
+ $('status').textContent='Pair: '+(p.dexId||'DEX')+' · price $'+(p.priceUsd||'—')+' · '+source+'. Estimate, not a guarantee.';
+ saveHist({t:Date.now(),addr:a,sym:sym,pos:pos,out:out,slip:slip,verdict:v});
+}
+function copyShare(){
+ const txt=$('share').textContent;
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{$('status').textContent='Verdict copied.'},()=>{$('status').textContent='Copy failed — select the text manually.'})}
+ else{$('status').textContent='Copy not available here — select the text manually.'}
+}
+// Recent checks (localStorage only)
+function loadHist(){try{return JSON.parse(localStorage.getItem('exitRadarHistory')||'[]')}catch(e){return[]}}
+function saveHist(item){
+ const h=loadHist().filter(x=>!(x.addr===item.addr&&x.pos===item.pos));
+ h.unshift(item);
+ try{localStorage.setItem('exitRadarHistory',JSON.stringify(h.slice(0,10)))}catch(e){}
+ renderHist();
+}
+function clearHist(){try{localStorage.removeItem('exitRadarHistory')}catch(e){}renderHist()}
+function renderHist(){
+ const h=loadHist(), ul=$('history');
+ ul.innerHTML='';
+ $('historyEmpty').classList.toggle('hidden',h.length>0);
+ $('clearHistory').classList.toggle('hidden',h.length===0);
+ h.forEach(x=>{
+  const li=document.createElement('li');
+  const left=document.createElement('span');
+  left.textContent=x.verdict.split(' ')[0]+' $'+x.sym+' · '+fmt(x.pos)+' → ~'+fmt(x.out)+' (−'+(x.slip*100).toFixed(1)+'%) · '+new Date(x.t).toLocaleString();
+  const btn=document.createElement('button');btn.className='ghost';btn.textContent='Re-check';
+  btn.onclick=()=>{$('addr').value=x.addr;$('pos').value=x.pos;check();window.scrollTo({top:0,behavior:'smooth'})};
+  li.appendChild(left);li.appendChild(btn);ul.appendChild(li);
+ });
+}
+// Waitlist (localStorage only — no backend yet, and the copy says so)
+function joinWaitlist(){
+ const email=$('waitEmail').value.trim();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('waitStatus').textContent='That email does not look valid — check it and try again.';return}
+ let list=[];try{list=JSON.parse(localStorage.getItem('exitRadarWaitlist')||'[]')}catch(e){}
+ if(!list.includes(email))list.push(email);
+ try{localStorage.setItem('exitRadarWaitlist',JSON.stringify(list))}catch(e){}
+ $('waitStatus').textContent='You are on the list (saved in this browser for now — we will wire real email capture before launch).';
+ $('waitEmail').value='';
+}
+renderHist();
+</script></body></html>
