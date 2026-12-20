@@ -125,6 +125,11 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 <p class="note" id="status">Prices update in real time: CEX symbols stream live (Binance/OKX WebSocket, MEXC futures WebSocket, REST fallback), DEX tokens refresh via Dexscreener every ~10s. Each card shows its source and how fresh the price is — stale prices are flagged, never dressed as live. Alarms evaluate on every update but only while this page is open (updates pause in a hidden tab); 24/7 alerts are the paid backend feature.</p>
 </div>
 
+<div class="card" id="accountCard">
+<h2 style="margin:0">Account &amp; 24/7 alerts</h2>
+<div id="accountBody"><p class="note">Accounts are coming — <a href="index.html#waitlist" style="color:#3dff8f">join the waitlist</a> to get cloud sync and Telegram alerts when TP/stop hits, page closed.</p></div>
+</div>
+
 <div id="listView"></div>
 
 <div class="card showcase hidden" id="showView">
@@ -244,9 +249,17 @@ const EXAMPLES=[
 
 // ---- Freemium: free plan = 2 user positions; examples never count ----
 const FREE_LIMIT=2;
+// ---- Cloud (Supabase) — placeholders = accounts off, free static behavior unchanged.
+// Fill both after creating the Supabase project (see BACKEND-SETUP.md). Anon key is public-safe (RLS protects data).
+const SUPABASE_URL='REPLACE_WITH_SUPABASE_URL';
+const SUPABASE_ANON_KEY='REPLACE_WITH_SUPABASE_ANON_KEY';
+const CLOUD_ON=SUPABASE_URL.indexOf('REPLACE')!==0&&SUPABASE_ANON_KEY.indexOf('REPLACE')!==0;
+let cloudPlan='free', cloudUser=null, cloudSb=null, cloudSyncTimer=null;
+function planLimitNow(){return cloudPlan==='hunter'?200:cloudPlan==='trader'?50:FREE_LIMIT}
+function isPaidPlan(){return cloudPlan==='trader'||cloudPlan==='hunter'}
 function track(name){try{if(window.goatcounter&&typeof window.goatcounter.count==='function')window.goatcounter.count({path:'event/'+name,title:name,event:true})}catch(e){}}
 function userCount(){return positions.filter(p=>!p.example).length}
-function canAddUser(){return userCount()<FREE_LIMIT}
+function canAddUser(){return userCount()<planLimitNow()}
 const PAYWALL_COPY={
  limit:['Free plan tracks 2 positions','You hit the free limit — example positions never count, and nothing you saved gets deleted. Paid plans unlock the part that watches while you sleep:'],
  alerts:['24/7 alerts are a paid feature','Free alarms only fire while this page is open. Paid plans watch server-side and ping you on Telegram/email when TP, stop or a liquidity drop hits:'],
@@ -264,10 +277,11 @@ function closePaywall(){$('paywallBack').classList.add('hidden')}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePaywall()});
 function renderPlanBar(){
  const n=userCount(), el=$('planBar');if(!el)return;
- const dots='●'.repeat(Math.min(n,FREE_LIMIT))+'○'.repeat(Math.max(0,FREE_LIMIT-n));
- el.innerHTML='<span class="dots2">'+dots+'</span><span>Free plan · '+n+'/'+FREE_LIMIT+' positions</span>'
-  +(n>FREE_LIMIT?'<span class="small">(existing positions kept — delete one to add new)</span>':'<span class="small">(examples don’t count)</span>')
-  +'<a onclick="openPaywall(\'upgrade\')">Upgrade →</a>';
+ const lim=planLimitNow();
+ const dots=lim<=10?'●'.repeat(Math.min(n,lim))+'○'.repeat(Math.max(0,lim-n)):'';
+ el.innerHTML=(dots?'<span class="dots2">'+dots+'</span>':'')+'<span>'+(isPaidPlan()?(cloudPlan==='hunter'?'Tiny-cap hunter':'Trader'):'Free plan')+' · '+n+'/'+lim+' positions</span>'
+  +(n>lim?'<span class="small">(existing positions kept — delete one to add new)</span>':'<span class="small">(examples don’t count)</span>')
+  +(isPaidPlan()?'':'<a onclick="openPaywall(\'upgrade\')">Upgrade →</a>');
 }
 function uid(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function fmtUsd(n){if(n==null||isNaN(n))return '—';const s=n<0?'−':'';return s+'$'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:Math.abs(n)<10?2:0})}
@@ -312,7 +326,7 @@ function resolveLevel(mode,val,entry,type,kind,curPrice,curMc){
 }
 
 // ---- Persistence ----
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(positions));localStorage.setItem(LS_LOG,JSON.stringify(alarmLog.slice(0,30)))}catch(e){}}
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(positions));localStorage.setItem(LS_LOG,JSON.stringify(alarmLog.slice(0,30)))}catch(e){} if(typeof cloudSyncSoon==='function')cloudSyncSoon()}
 function load(){
  try{positions=JSON.parse(localStorage.getItem(LS_KEY)||'null')||null}catch(e){positions=null}
  try{alarmLog=JSON.parse(localStorage.getItem(LS_LOG)||'[]')}catch(e){alarmLog=[]}
@@ -403,6 +417,7 @@ function posCard(p){
  +'<div class="posactions">'
  +'<div class="manual"><div><label>Set current price</label><input id="mp-'+p.id+'" type="number" step="any" min="0" value="'+p.current+'"></div>'
  +'<button class="ghost small" onclick="manualPrice(\''+p.id+'\')">Update</button></div>'
+ +(p.example?'':'<button class="ghost small" onclick="toggleAlerts24(\''+p.id+'\')">'+(p.alerts24?'🔔 24/7 alerts on':'🔒 24/7 alerts')+'</button>')
  +'<button class="ghost small" onclick="editPosition(\''+p.id+'\')">Edit</button>'
  +'<button class="ghost small" onclick="deletePosition(\''+p.id+'\')">Delete</button>'
  +'</div></div>';
@@ -903,5 +918,98 @@ function checkAlarms(announce){
  if(fired){save();render()}
 }
 
-sourceTypeChanged();setType('long');updateHints();load();render();checkAlarms(false);render();restartFeeds();showUndoBar();
+// ---- Cloud account (progressive: inert unless SUPABASE_* constants are filled) ----
+function toggleAlerts24(id){
+ const p=positions.find(x=>x.id===id);if(!p)return;
+ if(!CLOUD_ON||!cloudUser||!isPaidPlan()){openPaywall('alerts');return}
+ p.alerts24=!p.alerts24;save();render();
+ $('status').textContent=p.alerts24?('24/7 Telegram alerts ON for $'+p.symbol+' — server watches even with this page closed.'):('24/7 alerts off for $'+p.symbol+'.');
+}
+function cloudHeaders(){return cloudSb?cloudSb.auth.getSession().then(r=>({'Content-Type':'application/json','Authorization':'Bearer '+(r.data.session?r.data.session.access_token:'')})):Promise.resolve({})}
+function cloudSyncSoon(){
+ if(!CLOUD_ON||!cloudUser)return;
+ clearTimeout(cloudSyncTimer);
+ cloudSyncTimer=setTimeout(async()=>{
+  try{
+   const h=await cloudHeaders();
+   const mine=positions.filter(p=>!p.example);
+   const r=await fetch('/api/positions',{method:'PUT',headers:h,body:JSON.stringify({positions:mine})});
+   if(r.status===402){const j=await r.json().catch(()=>({}));$('status').textContent='Cloud sync: '+(j.error||'plan limit')+' — positions kept locally.'}
+  }catch(e){/* offline / Pages static host: local cache remains truth, retry next save */}
+ },800);
+}
+async function cloudPull(){
+ try{
+  const h=await cloudHeaders();
+  const r=await fetch('/api/positions',{headers:h});
+  if(!r.ok)return;
+  const j=await r.json();
+  cloudPlan=j.plan||'free';
+  if(Array.isArray(j.positions)&&j.positions.length){
+   const examples=positions.filter(p=>p.example);
+   const cloud=j.positions.map(row=>({id:row.client_id||row.id,symbol:row.symbol,name:row.name||'',img:row.icon||'',
+    sourceType:row.source_type,exchange:row.exchange||'mexc',pair:row.pair||'',addr:row.address||'',venue:row.venue||'',
+    type:row.type,lev:Number(row.leverage)||1,entry:Number(row.entry),size:Number(row.size_usd)||0,
+    current:Number(row.current_price)||Number(row.entry),tp:Number(row.tp)||0,sl:Number(row.sl)||0,
+    tpMc:row.tp_mcap?Number(row.tp_mcap):null,slMc:row.sl_mcap?Number(row.sl_mcap):null,
+    mc:row.mcap?Number(row.mcap):null,alerts24:!!row.alerts_24_7,armed:row.armed!==false,example:false,updatedAt:Date.now()}));
+   positions=cloud.concat(examples);
+   try{localStorage.setItem(LS_KEY,JSON.stringify(positions))}catch(e){}
+  }else{cloudSyncSoon()} // first login: upload local positions
+  render();restartFeeds();renderAccount(j.telegramLinked);
+ }catch(e){}
+}
+function renderAccount(telegramLinked){
+ const el=$('accountBody');if(!el)return;
+ if(!CLOUD_ON){el.innerHTML='<p class="note">Accounts are coming — <a href="index.html#waitlist" style="color:#3dff8f">join the waitlist</a> to get cloud sync and Telegram alerts when TP/stop hits, page closed.</p>';return}
+ if(!cloudUser){
+  el.innerHTML='<p class="note">Sign in to sync positions across devices. Paid plans add 24/7 Telegram alerts.</p>'
+   +'<div class="grid"><div><label>Email</label><input id="accEmail" type="email" placeholder="you@email.com"></div>'
+   +'<div><label>&nbsp;</label><button onclick="cloudLogin()" style="margin:0;width:100%">Email me a magic link →</button></div></div>'
+   +'<p class="note" id="accStatus"></p>';
+  return;
+ }
+ el.innerHTML='<p class="note">Signed in as <b>'+esc(cloudUser.email||'')+'</b> · plan <b>'+esc(cloudPlan)+'</b> · positions sync to cloud automatically.</p>'
+  +'<div class="toolbar">'
+  +(telegramLinked?'<span class="venue">✅ Telegram linked</span>':'<button class="ghost" onclick="cloudTelegram()">Connect Telegram for 24/7 alerts</button>')
+  +'<button class="ghost" onclick="cloudLogout()">Sign out</button></div><p class="note" id="accStatus"></p>';
+}
+async function cloudLogin(){
+ const email=($('accEmail')||{}).value;if(!email||!cloudSb)return;
+ const {error}=await cloudSb.auth.signInWithOtp({email:email,options:{emailRedirectTo:location.href}});
+ $('accStatus').textContent=error?('Could not send link: '+error.message):'Magic link sent — check your inbox and tap it. This page will sign you in.';
+}
+async function cloudLogout(){if(cloudSb)await cloudSb.auth.signOut();cloudUser=null;cloudPlan='free';renderAccount(false);render()}
+async function cloudTelegram(){
+ try{
+  const h=await cloudHeaders();
+  const r=await fetch('/api/telegram-link',{method:'POST',headers:h,body:'{}'});
+  const j=await r.json();
+  if(j.linked){renderAccount(true);return}
+  if(j.deepLink){$('accStatus').innerHTML='Tap to link (expires in 15 min): <a href="'+esc(j.deepLink)+'" target="_blank" rel="noopener" style="color:#3dff8f">'+esc(j.deepLink)+'</a>';window.open(j.deepLink,'_blank')}
+  else $('accStatus').textContent='Could not create link: '+(j.error||r.status);
+ }catch(e){$('accStatus').textContent='Could not create link: '+e.message}
+}
+function cloudInit(){
+ renderAccount(false);
+ if(!CLOUD_ON)return; // GitHub Pages / unconfigured: free static behavior untouched
+ const s=document.createElement('script');
+ s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+ s.onload=async()=>{
+  try{
+   cloudSb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+   const {data}=await cloudSb.auth.getSession();
+   cloudUser=data.session?data.session.user:null;
+   renderAccount(false);
+   if(cloudUser)cloudPull();
+   cloudSb.auth.onAuthStateChange((ev,session)=>{
+    cloudUser=session?session.user:null;
+    if(cloudUser)cloudPull();else{cloudPlan='free';renderAccount(false);render()}
+   });
+  }catch(e){/* cloud unavailable: local tracker keeps working */}
+ };
+ document.head.appendChild(s);
+}
+
+sourceTypeChanged();setType('long');updateHints();load();render();checkAlarms(false);render();restartFeeds();showUndoBar();cloudInit();
 </script></body></html>
