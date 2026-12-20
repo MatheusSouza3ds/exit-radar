@@ -80,6 +80,19 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 .undobar{display:flex;align-items:center;gap:12px;background:#2b230c;border:1px solid #5a4a1e;color:#ffd166;border-radius:14px;padding:12px 14px;margin-top:14px;font-size:14px}
 .undobar button{margin:0;padding:8px 14px;font-size:14px}
 details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
+.planbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;background:#090e14;border:1px solid #1c2938;border-radius:12px;padding:10px 14px;font-size:14px;color:#cfe0ef}
+.planbar a{color:#3dff8f;font-weight:800;text-decoration:none;cursor:pointer}
+.planbar .dots2{letter-spacing:2px;color:#3dff8f}
+.modalback{position:fixed;inset:0;background:rgba(3,6,10,.78);z-index:50;display:flex;align-items:center;justify-content:center;padding:18px}
+.modal{background:#0d1219;border:1px solid #2a3d55;border-radius:20px;max-width:520px;width:100%;padding:26px;box-shadow:0 24px 60px rgba(0,0,0,.6);max-height:90vh;overflow:auto}
+.modal h2{margin:0 0 8px;font-size:26px;letter-spacing:-.02em}
+.modal ul{margin:14px 0;padding-left:20px;color:#cfe0ef;line-height:1.7}
+.modal .prices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.modal .pricebox{background:#090e14;border:1px solid #1c2938;border-radius:14px;padding:14px}
+.modal .pricebox b{font-size:24px;display:block}
+.modal .cta{display:block;text-align:center;background:#3dff8f;color:#04120a;border-radius:12px;padding:15px 20px;font-weight:900;font-size:16px;text-decoration:none;margin-top:16px}
+.modal .later{width:100%;margin-top:10px}
+.modal .x{float:right;margin:0;padding:6px 12px}
 </style></head><body><div class="wrap">
 <a class="badge" href="index.html">← Exit Radar</a>
 <span class="badge">TRACKER · prototype</span>
@@ -97,7 +110,11 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 <button class="ghost" onclick="refreshLive()">↻ Refresh live prices</button>
 <button class="ghost" onclick="loadExamples()">Load examples</button>
 <button class="ghost" onclick="clearAll()">Clear all</button>
+<button class="ghost" onclick="openPaywall('alerts')">🔒 24/7 alerts</button>
+<button class="ghost" onclick="openPaywall('sync')">🔒 Sync devices</button>
+<button class="ghost" onclick="openPaywall('history')">🔒 History</button>
 </div>
+<div class="planbar" id="planBar"></div>
 <div class="undobar hidden" id="undoBar"><span id="undoMsg"></span><button type="button" onclick="undoLast()">↩ Undo</button><button type="button" class="ghost small" onclick="dismissUndo()">Dismiss</button></div>
 <div class="stats">
 <div class="stat"><span>Total invested</span><b id="tInvested">—</b></div>
@@ -188,6 +205,28 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 <ul class="log" id="alarmLog"></ul>
 </div>
 
+<div class="modalback hidden" id="paywallBack" onclick="if(event.target===this)closePaywall()">
+<div class="modal" role="dialog" aria-modal="true" aria-labelledby="paywallTitle">
+<button class="ghost small x" onclick="closePaywall()" aria-label="Close">✕</button>
+<span class="badge">EXIT RADAR PAID</span>
+<h2 id="paywallTitle">Free plan tracks 2 positions</h2>
+<p class="note" id="paywallSub">You hit the free limit. Paid plans unlock the part that watches while you sleep:</p>
+<ul>
+<li><b>Unlimited positions</b> — every long, short and spot bag in one place</li>
+<li><b>24/7 Telegram/email alerts</b> for take profit, stop loss and liquidity drying up — page closed, phone in pocket</li>
+<li><b>Sync across devices</b> — same positions on phone and desktop</li>
+<li><b>History</b> — how your exit liquidity evolved, not just today</li>
+<li><b>CEX book depth</b> — can you actually exit size on OKX/MEXC?</li>
+</ul>
+<div class="prices">
+<div class="pricebox"><b>$19<span class="small">/mo</span></b><span class="small">Trader</span></div>
+<div class="pricebox"><b>$29<span class="small">/mo</span></b><span class="small">Tiny-cap hunter</span></div>
+</div>
+<p class="note">Plans are not open yet — this is a waitlist, not a checkout, and no card is asked. Join and you are first in line when paid opens.</p>
+<a class="cta" href="index.html#waitlist" onclick="track('paywall_cta')">Join the waitlist →</a>
+<button class="ghost later" onclick="closePaywall()">Maybe later</button>
+</div></div>
+
 <p class="note" style="margin-top:22px">Exit Radar Tracker prototype — part of the same product as <a href="index.html" style="color:#3dff8f">Exit Radar</a>. Positions live in your browser only (localStorage); nothing is sent anywhere, no wallet connection. Alarms in this prototype only work while the page is open — the paid plan adds 24/7 server-side alerts. Not financial advice.</p>
 </div>
 <script>
@@ -203,6 +242,33 @@ const EXAMPLES=[
  {symbol:'PIXEL',venue:'MEXC futures',entry:0.00230,size:150,current:0.00242,tp:0.004,sl:0.0018,type:'long',lev:1,sourceType:'cex',exchange:'mexc',pair:'PIXELUSDT',addr:'',example:true}
 ];
 
+// ---- Freemium: free plan = 2 user positions; examples never count ----
+const FREE_LIMIT=2;
+function track(name){try{if(window.goatcounter&&typeof window.goatcounter.count==='function')window.goatcounter.count({path:'event/'+name,title:name,event:true})}catch(e){}}
+function userCount(){return positions.filter(p=>!p.example).length}
+function canAddUser(){return userCount()<FREE_LIMIT}
+const PAYWALL_COPY={
+ limit:['Free plan tracks 2 positions','You hit the free limit — example positions never count, and nothing you saved gets deleted. Paid plans unlock the part that watches while you sleep:'],
+ alerts:['24/7 alerts are a paid feature','Free alarms only fire while this page is open. Paid plans watch server-side and ping you on Telegram/email when TP, stop or a liquidity drop hits:'],
+ sync:['Sync across devices is a paid feature','Free positions live in this browser only. Paid plans keep the same positions on phone and desktop:'],
+ history:['History is a paid feature','Free shows the exit right now. Paid plans keep the trail — how liquidity and slippage on your positions evolved:'],
+ upgrade:['Free plan tracks 2 positions','Paid plans unlock the part that watches while you sleep:']
+};
+function openPaywall(feature){
+ const c=PAYWALL_COPY[feature]||PAYWALL_COPY.upgrade;
+ $('paywallTitle').textContent=c[0];$('paywallSub').textContent=c[1];
+ $('paywallBack').classList.remove('hidden');
+ track('paywall_shown');
+}
+function closePaywall(){$('paywallBack').classList.add('hidden')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePaywall()});
+function renderPlanBar(){
+ const n=userCount(), el=$('planBar');if(!el)return;
+ const dots='●'.repeat(Math.min(n,FREE_LIMIT))+'○'.repeat(Math.max(0,FREE_LIMIT-n));
+ el.innerHTML='<span class="dots2">'+dots+'</span><span>Free plan · '+n+'/'+FREE_LIMIT+' positions</span>'
+  +(n>FREE_LIMIT?'<span class="small">(existing positions kept — delete one to add new)</span>':'<span class="small">(examples don’t count)</span>')
+  +'<a onclick="openPaywall(\'upgrade\')">Upgrade →</a>';
+}
 function uid(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function fmtUsd(n){if(n==null||isNaN(n))return '—';const s=n<0?'−':'';return s+'$'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:Math.abs(n)<10?2:0})}
 function fmtPrice(n){if(n==null||isNaN(n)||n<=0)return '—';if(n>=1)return '$'+n.toLocaleString('en-US',{maximumFractionDigits:4});return '$'+n.toPrecision(4)}
@@ -312,7 +378,7 @@ function render(){
   const w=sorted[sorted.length-1];
   $('tWorst').innerHTML=esc(w.symbol)+' <span class="'+(pnlPct(w)>=0?'ok':'bad')+'">'+fmtPct(pnlPct(w))+'</span>';
  }else{$('tBest').textContent='—';$('tWorst').textContent='—'}
- renderList();renderShow();renderLog();
+ renderPlanBar();renderList();renderShow();renderLog();
 }
 function posCard(p){
  const st=state(p), pc=pnlPct(p), pu=pnlUsd(p);
@@ -566,6 +632,8 @@ async function fetchPriceOnce(f){
  return null;
 }
 async function savePosition(){
+ if(!editingId&&!canAddUser()){openPaywall('limit');$('formStatus').textContent='Free plan tracks '+FREE_LIMIT+' positions — join the waitlist for unlimited, or delete a position to add this one.';return}
+ if(editingId){const cur=positions.find(x=>x.id===editingId);if(cur&&cur.example&&!canAddUser()){openPaywall('limit');$('formStatus').textContent='Editing an example makes it yours, and your free plan is full ('+FREE_LIMIT+'/'+FREE_LIMIT+'). Join the waitlist for unlimited, or delete a position first.';return}}
  const f=readForm();
  if(!f.symbol&&!f.addr){$('formStatus').textContent='Type a symbol (e.g. WIF) or paste a token contract address — that alone is enough.';return}
  if(f.sourceType==='dex'&&!f.addr){$('formStatus').textContent='DEX source needs a token contract address. Paste it, or type a ticker for CEX.';return}
@@ -639,6 +707,7 @@ function manualPrice(id){
  const p=positions.find(x=>x.id===id);if(!p)return;
  const v=parseFloat($('mp-'+id).value);
  if(!(v>0)){$('status').textContent='Enter a current price above zero for $'+p.symbol+'.';return}
+ if(p.example&&!canAddUser()){openPaywall('limit');$('status').textContent='Free plan is full — that example stays an example until you free a slot or upgrade.';return}
  p.current=v;p.example=false;p.updatedAt=Date.now();p.flash='';
  save();render();checkAlarms(true);
 }
