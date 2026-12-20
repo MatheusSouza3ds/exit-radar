@@ -1,0 +1,493 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exit Radar Tracker — Do I need to exit now?</title>
+<meta name="description" content="Track every position in one place, wherever it lives: live PnL, take profit and stop loss distance, and alarms when a level hits.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07090d;color:#eef2f5}
+.wrap{max-width:980px;margin:auto;padding:28px 18px 60px}
+.badge{display:inline-block;border:1px solid #263241;color:#9fb3c8;border-radius:999px;padding:6px 12px;font-size:13px}
+a.badge{color:#3dff8f;text-decoration:none}
+h1{font-size:clamp(38px,7vw,72px);line-height:.95;margin:18px 0 12px;letter-spacing:-.04em}
+h1 em{color:#3dff8f;font-style:normal}.sub{color:#a7b6c6;font-size:19px;line-height:1.5;max-width:720px}
+.card{background:#0d1219;border:1px solid #1e2a38;border-radius:20px;padding:20px;margin-top:22px}
+label{display:block;color:#9fb3c8;font-size:13px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.08em}
+input,select{width:100%;background:#070b10;border:1px solid #26364a;color:#fff;border-radius:12px;padding:14px;font-size:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}@media(max-width:700px){.grid3{grid-template-columns:1fr}}
+button{background:#3dff8f;color:#04120a;border:0;border-radius:12px;padding:15px 20px;font-weight:800;font-size:16px;cursor:pointer;margin-top:18px}
+button.ghost{background:#162231;color:#dbe7f3;border:1px solid #2a3d55}
+button.small{margin:0;padding:8px 12px;font-size:13px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toolbar button{margin:0;padding:10px 14px;font-size:14px}
+.toolbar button.active{background:#3dff8f;color:#04120a;border-color:#3dff8f}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}}
+.stat{background:#090e14;border:1px solid #1c2938;border-radius:14px;padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:#8ea3b8;font-size:12px;text-transform:uppercase;letter-spacing:.07em}
+.ok{color:#3dff8f}.warn{color:#ffd166}.bad{color:#ff5d73}
+.note{color:#8ea3b8;line-height:1.55}.hidden{display:none}.small{color:#8ea3b8}
+.pos{background:#090e14;border:1px solid #1c2938;border-radius:16px;padding:16px;margin-top:14px}
+.pos.hit-tp{border-color:#3dff8f}.pos.hit-sl{border-color:#ff5d73}
+.poshead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.avatar{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;color:#04120a;flex:none;overflow:hidden;background:#26364a}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.posname{font-size:20px;font-weight:900}
+.venue{border:1px solid #2a3d55;color:#9fb3c8;border-radius:999px;padding:3px 10px;font-size:12px}
+.ex{border:1px solid #5a4a1e;color:#ffd166;border-radius:999px;padding:3px 10px;font-size:12px}
+.pnl{margin-left:auto;text-align:right}
+.pnl b{font-size:24px;display:block}
+.bar{height:10px;background:#162231;border-radius:999px;margin:14px 0 6px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff5d73,#ffd166,#3dff8f);border-radius:999px}
+.barlabels{display:flex;justify-content:space-between;color:#8ea3b8;font-size:12px}
+.posgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}@media(max-width:700px){.posgrid{grid-template-columns:1fr 1fr}}
+.posgrid div span{color:#8ea3b8;font-size:11px;text-transform:uppercase;letter-spacing:.07em;display:block}
+.posgrid div b{font-size:16px}
+.posactions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:end}
+.posactions .manual{display:flex;gap:8px;align-items:end}
+.posactions input{width:150px;padding:9px 11px;font-size:14px}
+.posactions label{margin:0 0 4px}
+#alarmBanner{position:sticky;top:12px;z-index:10;border-radius:16px;padding:16px 18px;margin-top:18px;font-weight:900;font-size:19px;display:none}
+#alarmBanner.tp{background:#0c2b18;border:1px solid #3dff8f;color:#3dff8f}
+#alarmBanner.sl{background:#2b0c12;border:1px solid #ff5d73;color:#ff5d73}
+.log{list-style:none;margin:10px 0 0;padding:0}.log li{padding:9px 0;border-top:1px solid #1c2938;color:#cfe0ef;font-size:14px}
+.showcase{text-align:center;padding:34px 20px 26px}
+.showcase .avatar{width:110px;height:110px;font-size:48px;margin:0 auto}
+.showcase .bigpnl{font-size:clamp(44px,9vw,84px);font-weight:900;letter-spacing:-.03em;margin:10px 0 2px}
+.showcase .bigpct{font-size:clamp(22px,4vw,34px);font-weight:800}
+.dots{display:flex;gap:8px;justify-content:center;margin-top:18px}
+.dots button{width:12px;height:12px;border-radius:50%;padding:0;margin:0;background:#26364a;border:0}
+.dots button.active{background:#3dff8f}
+.arrows{display:flex;gap:10px;justify-content:center;margin-top:14px}
+.arrows button{margin:0}
+.src{border:1px solid #1e4d33;color:#3dff8f;border-radius:999px;padding:3px 10px;font-size:12px}
+.src.stale{border-color:#5a4a1e;color:#ffd166}
+.src.manual{border-color:#2a3d55;color:#9fb3c8}
+.flash-up{transition:color .2s;color:#3dff8f!important}
+.flash-down{transition:color .2s;color:#ff5d73!important}
+.ago{color:#8ea3b8;font-size:12px}
+</style></head><body><div class="wrap">
+<a class="badge" href="index.html">← Exit Radar</a>
+<span class="badge">TRACKER · prototype</span>
+<h1>Exit Radar asks if you <em>can</em> sell.<br>This asks: <em>do you need to, now?</em></h1>
+<p class="sub">Every position in one place, wherever it lives — OKX, MEXC, Phantom, wherever. Live PnL, distance to take profit and stop loss, and an alarm when a level hits. Long positions only in this prototype.</p>
+
+<div id="alarmBanner"></div>
+
+<div class="card">
+<div class="toolbar">
+<button class="ghost active" id="tabList" onclick="setMode('list')">☰ List</button>
+<button class="ghost" id="tabShow" onclick="setMode('show')">▶ Showcase</button>
+<button class="ghost" id="soundBtn" onclick="toggleSound()">🔇 Sound off</button>
+<button class="ghost" onclick="simulateTick()">🎲 Simulate tick</button>
+<button class="ghost" onclick="refreshLive()">↻ Refresh live prices</button>
+<button class="ghost" onclick="loadExamples()">Load examples</button>
+<button class="ghost" onclick="clearAll()">Clear all</button>
+</div>
+<div class="stats">
+<div class="stat"><span>Total invested</span><b id="tInvested">—</b></div>
+<div class="stat"><span>Total PnL</span><b id="tPnl">—</b></div>
+<div class="stat"><span>Best position</span><b id="tBest">—</b></div>
+<div class="stat"><span>Worst position</span><b id="tWorst">—</b></div>
+</div>
+<p class="note" id="status">Prices update in real time: CEX symbols stream live (Binance/OKX WebSocket, MEXC futures WebSocket, REST fallback), DEX tokens refresh via Dexscreener every ~10s. Each card shows its source and how fresh the price is — stale prices are flagged, never dressed as live. Alarms evaluate on every update but only while this page is open (updates pause in a hidden tab); 24/7 alerts are the paid backend feature.</p>
+</div>
+
+<div id="listView"></div>
+
+<div class="card showcase hidden" id="showView">
+<div id="showBody"></div>
+<div class="arrows">
+<button class="ghost" onclick="showStep(-1)">← Prev</button>
+<button class="ghost" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+<button class="ghost" onclick="showStep(1)">Next →</button>
+</div>
+<div class="dots" id="showDots"></div>
+</div>
+
+<div class="card">
+<h2 style="margin:0" id="formTitle">Add a position</h2>
+<p class="note">Register it once, wherever it lives. Size is in USD at entry; token amount is derived from your entry price.</p>
+<div class="grid">
+<div><label>Token symbol / name</label><input id="fSymbol" placeholder="KNEL"></div>
+<div><label>Where is it? (venue)</label><input id="fVenue" placeholder="MEXC futures / Phantom / OKX…"></div>
+</div>
+<div class="grid3">
+<div><label>Entry price (USD)</label><input id="fEntry" type="number" step="any" min="0" placeholder="0.00004344"></div>
+<div><label>Position size (USD at entry)</label><input id="fSize" type="number" step="any" min="0" placeholder="30"></div>
+<div><label>Current price (USD, optional)</label><input id="fCurrent" type="number" step="any" min="0" placeholder="defaults to entry"></div>
+</div>
+<div class="grid">
+<div><label>Take profit price (USD)</label><input id="fTp" type="number" step="any" min="0" placeholder="above entry"></div>
+<div><label>Stop loss price (USD)</label><input id="fSl" type="number" step="any" min="0" placeholder="below entry"></div>
+</div>
+<label>Price source</label>
+<select id="fSourceType" onchange="sourceTypeChanged()">
+<option value="cex">CEX symbol — real-time stream</option>
+<option value="dex">DEX token address — Dexscreener (~10s)</option>
+<option value="manual">Manual only</option>
+</select>
+<div class="grid" id="cexFields">
+<div><label>Exchange</label><select id="fExchange">
+<option value="mexc">MEXC (futures stream)</option>
+<option value="binance">Binance spot</option>
+<option value="okx">OKX spot</option>
+</select></div>
+<div><label>Symbol / pair</label><input id="fPair" placeholder="ESPORTSUSDT · PIXELUSDT · BTCUSDT"></div>
+</div>
+<div id="dexFields" class="hidden">
+<label>Token address (DEX)</label><input id="fAddr" placeholder="Paste token contract address">
+</div>
+<button onclick="savePosition()" id="saveBtn">Add position →</button>
+<button class="ghost hidden" id="cancelEdit" onclick="cancelEdit()">Cancel edit</button>
+<p class="note" id="formStatus"></p>
+</div>
+
+<div class="card">
+<h2 style="margin:0">Alarm log</h2>
+<p class="note" id="logEmpty">No alarms fired yet. Use “Simulate tick” to watch one fire, or wait for a real level to hit.</p>
+<ul class="log" id="alarmLog"></ul>
+</div>
+
+<p class="note" style="margin-top:22px">Exit Radar Tracker prototype — part of the same product as <a href="index.html" style="color:#3dff8f">Exit Radar</a>. Positions live in your browser only (localStorage); nothing is sent anywhere, no wallet connection. Alarms in this prototype only work while the page is open — the paid plan adds 24/7 server-side alerts. Not financial advice.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const LS_KEY='exitRadarTrackerPositions', LS_LOG='exitRadarTrackerAlarms';
+let positions=[], alarmLog=[], mode='list', showIdx=0, showTimer=null, showPaused=false, soundOn=false, audioCtx=null, editingId=null;
+
+const EXAMPLES=[
+ {symbol:'KNEL',venue:'Phantom / DEX',entry:0.00004344,size:30,current:0.00001333,tp:0.00013,sl:0.00001,sourceType:'dex',addr:'4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL',example:true},
+ {symbol:'ESPORTS',venue:'MEXC futures',entry:0.007473,size:200,current:0.00705,tp:0.012,sl:0.0058,sourceType:'cex',exchange:'mexc',pair:'ESPORTSUSDT',addr:'',example:true},
+ {symbol:'PIXEL',venue:'MEXC futures',entry:0.00230,size:150,current:0.00242,tp:0.004,sl:0.0018,sourceType:'cex',exchange:'mexc',pair:'PIXELUSDT',addr:'',example:true}
+];
+
+function uid(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function fmtUsd(n){if(n==null||isNaN(n))return '—';const s=n<0?'−':'';return s+'$'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:Math.abs(n)<10?2:0})}
+function fmtPrice(n){if(n==null||isNaN(n)||n<=0)return '—';if(n>=1)return '$'+n.toLocaleString('en-US',{maximumFractionDigits:4});return '$'+n.toPrecision(4)}
+function fmtPct(n){if(n==null||isNaN(n))return '—';return (n>=0?'+':'−')+Math.abs(n).toFixed(1)+'%'}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+// ---- Core math (long only) ----
+function amount(p){return p.entry>0?p.size/p.entry:0}
+function pnlUsd(p){return amount(p)*(p.current-p.entry)}
+function pnlPct(p){return p.entry>0?(p.current/p.entry-1)*100:0}
+function distToTp(p){return p.current>0?(p.tp/p.current-1)*100:0}   // % up needed to hit TP
+function distToSl(p){return p.current>0?(1-p.sl/p.current)*100:0}   // % drop allowed before SL
+function progress(p){ // 0 at SL, 1 at TP
+ if(!(p.tp>p.sl))return 0.5;
+ return Math.min(1,Math.max(0,(p.current-p.sl)/(p.tp-p.sl)));
+}
+function state(p){if(p.current>=p.tp)return 'tp';if(p.current<=p.sl)return 'sl';return 'open'}
+
+// ---- Persistence ----
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(positions));localStorage.setItem(LS_LOG,JSON.stringify(alarmLog.slice(0,30)))}catch(e){}}
+function load(){
+ try{positions=JSON.parse(localStorage.getItem(LS_KEY)||'null')||null}catch(e){positions=null}
+ try{alarmLog=JSON.parse(localStorage.getItem(LS_LOG)||'[]')}catch(e){alarmLog=[]}
+ if(!positions){positions=EXAMPLES.map(e=>Object.assign({id:uid(),armed:true,img:''},e));save()}
+ positions.forEach(p=>{if(p.armed===undefined)p.armed=true;if(!p.sourceType)p.sourceType=p.addr?'dex':'manual'});
+}
+function loadExamples(){positions=EXAMPLES.map(e=>Object.assign({id:uid(),armed:true,img:''},e));save();render();checkAlarms(false);restartFeeds();$('status').textContent='Examples loaded (KNEL, ESPORTS, PIXEL with recent real prices). Edit or delete them freely.'}
+function clearAll(){positions=[];alarmLog=[];save();render();restartFeeds();$('status').textContent='Cleared. Add your first position below.'}
+
+// ---- Avatar: deterministic color + initial, or Dexscreener image ----
+function avatarHtml(p,big){
+ if(p.img)return '<div class="avatar"><img src="'+esc(p.img)+'" alt="" onerror="this.parentNode.textContent=\''+esc((p.symbol||'?').charAt(0).toUpperCase())+'\'"></div>';
+ let h=0;const s=p.symbol||'?';for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%360;
+ return '<div class="avatar" style="background:hsl('+h+',85%,62%)">'+esc(s.charAt(0).toUpperCase())+'</div>';
+}
+
+// ---- Rendering ----
+function render(){
+ const invested=positions.reduce((a,p)=>a+p.size,0);
+ const pnl=positions.reduce((a,p)=>a+pnlUsd(p),0);
+ $('tInvested').textContent=positions.length?fmtUsd(invested):'—';
+ const tp=$('tPnl');tp.textContent=positions.length?fmtUsd(pnl)+' ('+fmtPct(invested?pnl/invested*100:0)+')':'—';
+ tp.className=pnl>=0?'ok':'bad';
+ if(positions.length){
+  const sorted=[...positions].sort((a,b)=>pnlPct(b)-pnlPct(a));
+  $('tBest').innerHTML=esc(sorted[0].symbol)+' <span class="ok">'+fmtPct(pnlPct(sorted[0]))+'</span>';
+  const w=sorted[sorted.length-1];
+  $('tWorst').innerHTML=esc(w.symbol)+' <span class="'+(pnlPct(w)>=0?'ok':'bad')+'">'+fmtPct(pnlPct(w))+'</span>';
+ }else{$('tBest').textContent='—';$('tWorst').textContent='—'}
+ renderList();renderShow();renderLog();
+}
+function posCard(p){
+ const st=state(p), pc=pnlPct(p), pu=pnlUsd(p);
+ const badge=st==='tp'?'<span class="venue" style="color:#3dff8f;border-color:#3dff8f">🎯 TAKE PROFIT HIT</span>':st==='sl'?'<span class="venue" style="color:#ff5d73;border-color:#ff5d73">🛑 STOP LOSS HIT</span>':'';
+ return '<div class="pos'+(st==='tp'?' hit-tp':st==='sl'?' hit-sl':'')+'">'
+ +'<div class="poshead">'+avatarHtml(p)
+ +'<div><div class="posname">$'+esc(p.symbol)+'</div><div class="small"><span class="'+(p.flash||'')+'">'+fmtPrice(p.current)+'</span> now · entry '+fmtPrice(p.entry)+' <span class="ago">'+agoText(p)+'</span></div></div>'
+ +'<span class="venue">'+esc(p.venue||'—')+'</span>'+sourceBadge(p)+(p.example?'<span class="ex">EXAMPLE</span>':'')+badge
+ +'<div class="pnl"><b class="'+(pu>=0?'ok':'bad')+'">'+fmtUsd(pu)+'</b><span class="'+(pc>=0?'ok':'bad')+'">'+fmtPct(pc)+'</span></div></div>'
+ +'<div class="bar"><i style="width:'+(progress(p)*100).toFixed(1)+'%"></i></div>'
+ +'<div class="barlabels"><span>🛑 SL '+fmtPrice(p.sl)+' ('+distToSl(p).toFixed(1)+'% room)</span><span>🎯 TP '+fmtPrice(p.tp)+' ('+distToTp(p).toFixed(1)+'% to go)</span></div>'
+ +'<div class="posgrid">'
+ +'<div><span>Invested</span><b>'+fmtUsd(p.size)+'</b></div>'
+ +'<div><span>Value now</span><b>'+fmtUsd(p.size+pu)+'</b></div>'
+ +'<div><span>Token amount</span><b>'+amount(p).toLocaleString('en-US',{maximumFractionDigits:0})+'</b></div>'
+ +'<div><span>Price source</span><b>'+esc(sourceLabel(p))+'</b></div>'
+ +'</div>'
+ +'<div class="posactions">'
+ +'<div class="manual"><div><label>Set current price</label><input id="mp-'+p.id+'" type="number" step="any" min="0" value="'+p.current+'"></div>'
+ +'<button class="ghost small" onclick="manualPrice(\''+p.id+'\')">Update</button></div>'
+ +'<button class="ghost small" onclick="editPosition(\''+p.id+'\')">Edit</button>'
+ +'<button class="ghost small" onclick="deletePosition(\''+p.id+'\')">Delete</button>'
+ +'</div></div>';
+}
+function renderList(){
+ $('listView').innerHTML=positions.length?positions.map(posCard).join('')
+  :'<div class="card"><p class="note" style="margin:0">No positions yet. Add one below, or load the examples to see how it looks.</p></div>';
+}
+function renderShow(){
+ const body=$('showBody'), dots=$('showDots');
+ if(!positions.length){body.innerHTML='<p class="note">No positions to showcase yet.</p>';dots.innerHTML='';return}
+ showIdx=Math.min(showIdx,positions.length-1);if(showIdx<0)showIdx=0;
+ const p=positions[showIdx], st=state(p), pc=pnlPct(p), pu=pnlUsd(p);
+ body.innerHTML=avatarHtml(p,true)
+ +'<div class="posname" style="font-size:30px;margin-top:12px">$'+esc(p.symbol)+' <span class="venue">'+esc(p.venue||'—')+'</span>'+(p.example?' <span class="ex">EXAMPLE</span>':'')+'</div>'
+ +'<div class="bigpnl '+(pu>=0?'ok':'bad')+'">'+fmtUsd(pu)+'</div>'
+ +'<div class="bigpct '+(pc>=0?'ok':'bad')+'">'+fmtPct(pc)+'</div>'
+ +'<p class="note"><span class="'+(p.flash||'')+'">'+fmtPrice(p.current)+'</span> now · entry '+fmtPrice(p.entry)+' · invested '+fmtUsd(p.size)+' · '+esc(sourceLabel(p))+' <span class="ago">'+agoText(p)+'</span></p>'
+ +'<div class="bar"><i style="width:'+(progress(p)*100).toFixed(1)+'%"></i></div>'
+ +'<div class="barlabels"><span>🛑 SL '+fmtPrice(p.sl)+'</span><span>'+(st==='tp'?'🎯 TAKE PROFIT HIT':st==='sl'?'🛑 STOP LOSS HIT':distToTp(p).toFixed(1)+'% to TP · '+distToSl(p).toFixed(1)+'% room to SL')+'</span><span>🎯 TP '+fmtPrice(p.tp)+'</span></div>';
+ dots.innerHTML=positions.map((x,i)=>'<button class="'+(i===showIdx?'active':'')+'" onclick="showGo('+i+')" aria-label="Position '+(i+1)+'"></button>').join('');
+}
+function renderLog(){
+ $('logEmpty').classList.toggle('hidden',alarmLog.length>0);
+ $('alarmLog').innerHTML=alarmLog.map(a=>'<li>'+(a.kind==='tp'?'🎯':'🛑')+' <b>$'+esc(a.symbol)+'</b> hit '+(a.kind==='tp'?'take profit':'stop loss')+' at '+fmtPrice(a.price)+' · '+new Date(a.t).toLocaleString()+'</li>').join('');
+}
+
+// ---- Modes / showcase cycling ----
+function setMode(m){
+ mode=m;
+ $('tabList').classList.toggle('active',m==='list');
+ $('tabShow').classList.toggle('active',m==='show');
+ $('listView').classList.toggle('hidden',m!=='list');
+ $('showView').classList.toggle('hidden',m!=='show');
+ stopShowTimer();
+ if(m==='show'){renderShow();startShowTimer()}
+}
+function startShowTimer(){stopShowTimer();if(!showPaused&&positions.length>1)showTimer=setInterval(()=>showStep(1),4000)}
+function stopShowTimer(){if(showTimer){clearInterval(showTimer);showTimer=null}}
+function showStep(d){if(!positions.length)return;showIdx=(showIdx+d+positions.length)%positions.length;renderShow();startShowTimer()}
+function showGo(i){showIdx=i;renderShow();startShowTimer()}
+function togglePause(){showPaused=!showPaused;$('pauseBtn').textContent=showPaused?'▶ Resume':'⏸ Pause';if(showPaused)stopShowTimer();else startShowTimer()}
+
+// ---- Add / edit / delete ----
+function readForm(){
+ return{
+  symbol:$('fSymbol').value.trim().toUpperCase(),
+  venue:$('fVenue').value.trim(),
+  entry:parseFloat($('fEntry').value),
+  size:parseFloat($('fSize').value),
+  current:parseFloat($('fCurrent').value),
+  tp:parseFloat($('fTp').value),
+  sl:parseFloat($('fSl').value),
+  addr:$('fAddr').value.trim(),
+  sourceType:$('fSourceType').value,
+  exchange:$('fExchange').value,
+  pair:$('fPair').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'')
+ };
+}
+function savePosition(){
+ const f=readForm();
+ if(!f.symbol||!(f.entry>0)||!(f.size>0)||!(f.tp>0)||!(f.sl>0)){$('formStatus').textContent='Fill symbol, entry, size, take profit and stop loss with numbers above zero.';return}
+ if(!(f.sl<f.entry&&f.entry<f.tp)){$('formStatus').textContent='For a long, stop loss must be below entry and take profit above entry. Check the levels.';return}
+ if(!(f.current>0))f.current=f.entry;
+ if(editingId){
+  const p=positions.find(x=>x.id===editingId);
+  if(p)Object.assign(p,f,{example:false,armed:true});
+  editingId=null;$('saveBtn').textContent='Add position →';$('formTitle').textContent='Add a position';$('cancelEdit').classList.add('hidden');
+  $('formStatus').textContent='Position updated.';
+ }else{
+  positions.unshift(Object.assign({id:uid(),armed:true,img:''},f));
+  $('formStatus').textContent='Position added. '+(f.sourceType==='manual'?'Manual price — update it on the card or simulate ticks.':'Live price stream connecting…');
+ }
+ ['fSymbol','fVenue','fEntry','fSize','fCurrent','fTp','fSl','fAddr','fPair'].forEach(id=>$(id).value='');
+ save();render();checkAlarms(true);restartFeeds();
+}
+function editPosition(id){
+ const p=positions.find(x=>x.id===id);if(!p)return;
+ editingId=id;
+ $('fSymbol').value=p.symbol;$('fVenue').value=p.venue||'';$('fEntry').value=p.entry;$('fSize').value=p.size;
+ $('fCurrent').value=p.current;$('fTp').value=p.tp;$('fSl').value=p.sl;$('fAddr').value=p.addr||'';
+ $('fSourceType').value=p.sourceType||(p.addr?'dex':'manual');$('fExchange').value=p.exchange||'mexc';$('fPair').value=p.pair||'';sourceTypeChanged();
+ $('saveBtn').textContent='Save changes';$('formTitle').textContent='Edit $'+p.symbol;$('cancelEdit').classList.remove('hidden');
+ window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+}
+function cancelEdit(){editingId=null;$('saveBtn').textContent='Add position →';$('formTitle').textContent='Add a position';$('cancelEdit').classList.add('hidden');
+ ['fSymbol','fVenue','fEntry','fSize','fCurrent','fTp','fSl','fAddr','fPair'].forEach(id=>$(id).value='')}
+function deletePosition(id){positions=positions.filter(x=>x.id!==id);save();render();restartFeeds()}
+function manualPrice(id){
+ const p=positions.find(x=>x.id===id);if(!p)return;
+ const v=parseFloat($('mp-'+id).value);
+ if(!(v>0)){$('status').textContent='Enter a current price above zero for $'+p.symbol+'.';return}
+ p.current=v;p.example=false;p.updatedAt=Date.now();p.flash='';
+ save();render();checkAlarms(true);
+}
+
+// ---- Real-time price engine ----
+// CEX: Binance spot WS (combined miniTicker), OKX spot WS (tickers), MEXC futures WS (sub.ticker).
+// REST polling fallback (2.5s) if a socket delivers nothing. DEX: Dexscreener poll ~10s (batched by address list where possible: one call per token, proxy first).
+// Honesty: source badge + "Xs ago" + stale flag (>30s CEX, >60s DEX). Alarms evaluate on every update.
+let feeds={sockets:{},timers:[],backoff:{},running:false};
+function sourceTypeChanged(){const t=$('fSourceType').value;$('cexFields').classList.toggle('hidden',t!=='cex');$('dexFields').classList.toggle('hidden',t!=='dex')}
+function isStale(p){if(p.sourceType==='manual'||!p.updatedAt)return false;const lim=p.sourceType==='dex'?60000:30000;return Date.now()-p.updatedAt>lim}
+function agoText(p){if(p.sourceType==='manual')return '';if(!p.updatedAt)return '· connecting…';const s=Math.max(0,Math.round((Date.now()-p.updatedAt)/1000));return '· '+(s<2?'just now':s+'s ago')+(isStale(p)?' ⚠ stale':'')}
+function sourceLabel(p){
+ if(p.sourceType==='cex')return (p.exchange||'cex').toUpperCase()+' '+(p.pair||'')+(p.feedMode==='ws'?' live':' · 2.5s poll');
+ if(p.sourceType==='dex')return 'Dexscreener · ~10s';
+ return 'manual';
+}
+function sourceBadge(p){
+ const stale=isStale(p);
+ const cls=p.sourceType==='manual'?'src manual':('src'+(stale?' stale':''));
+ const dot=p.sourceType==='manual'?'':(stale?'🟡 ':'🟢 ');
+ return '<span class="'+cls+'">'+dot+esc(sourceLabel(p))+(stale?' · stale':'')+'</span>';
+}
+function applyPrice(p,price,mode,img){
+ if(!(price>0))return;
+ p.flash=price>p.current?'flash-up':price<p.current?'flash-down':'';
+ p.current=price;p.updatedAt=Date.now();if(mode)p.feedMode=mode;if(img)p.img=img;
+ save();render();checkAlarms(true);
+}
+function cexPositions(ex){return positions.filter(p=>p.sourceType==='cex'&&p.exchange===ex&&p.pair)}
+function stopFeeds(){
+ Object.values(feeds.sockets).forEach(ws=>{try{ws.onclose=null;ws.close()}catch(e){}});
+ feeds.sockets={};feeds.timers.forEach(t=>clearInterval(t));feeds.timers=[];feeds.running=false;
+}
+function restartFeeds(){stopFeeds();if(document.hidden)return;feeds.running=true;startBinance();startOkx();startMexc();startDexPoll();startRestFallbacks()}
+function reconnect(ex,startFn){
+ if(!feeds.running)return;
+ feeds.backoff[ex]=Math.min((feeds.backoff[ex]||1000)*2,30000);
+ feeds.timers.push(setTimeout(()=>{if(feeds.running)startFn()},feeds.backoff[ex]));
+}
+function startBinance(){
+ const ps=cexPositions('binance');if(!ps.length)return;
+ const streams=[...new Set(ps.map(p=>p.pair.toLowerCase()+'@miniTicker'))].join('/');
+ let ws;try{ws=new WebSocket('wss://stream.binance.com:9443/stream?streams='+streams)}catch(e){return}
+ feeds.sockets.binance=ws;
+ ws.onmessage=e=>{try{const j=JSON.parse(e.data);const d=j.data||j;if(d.s&&d.c){feeds.backoff.binance=1000;ps.filter(p=>p.pair===d.s).forEach(p=>applyPrice(p,parseFloat(d.c),'ws'))}}catch(err){}};
+ ws.onclose=()=>reconnect('binance',startBinance);
+ ws.onerror=()=>{try{ws.close()}catch(e){}};
+}
+function startOkx(){
+ const ps=cexPositions('okx');if(!ps.length)return;
+ let ws;try{ws=new WebSocket('wss://ws.okx.com:8443/ws/v5/public')}catch(e){return}
+ feeds.sockets.okx=ws;
+ const inst=p=>p.pair.replace(/USDT$/,'-USDT').replace(/USDC$/,'-USDC');
+ ws.onopen=()=>{ws.send(JSON.stringify({op:'subscribe',args:[...new Set(ps.map(p=>inst(p)))].map(i=>({channel:'tickers',instId:i}))}))};
+ ws.onmessage=e=>{try{const j=JSON.parse(e.data);(j.data||[]).forEach(d=>{feeds.backoff.okx=1000;ps.filter(p=>inst(p)===d.instId).forEach(p=>applyPrice(p,parseFloat(d.last),'ws'))})}catch(err){}};
+ ws.onclose=()=>reconnect('okx',startOkx);
+ ws.onerror=()=>{try{ws.close()}catch(e){}};
+ // OKX drops idle sockets ~30s: ping
+ feeds.timers.push(setInterval(()=>{if(ws.readyState===1)ws.send('ping')},20000));
+}
+function startMexc(){
+ const ps=cexPositions('mexc');if(!ps.length)return;
+ // MEXC spot REST has no CORS header, so the futures WS is the browser-viable stream.
+ // Symbol format ESPORTS_USDT derived from ESPORTSUSDT.
+ let ws;try{ws=new WebSocket('wss://contract.mexc.com/edge')}catch(e){return}
+ feeds.sockets.mexc=ws;
+ const sym=p=>p.pair.replace(/(USDT|USDC)$/,'_$1');
+ ws.onopen=()=>{[...new Set(ps.map(p=>sym(p)))].forEach(s=>ws.send(JSON.stringify({method:'sub.ticker',param:{symbol:s}})))};
+ ws.onmessage=e=>{try{const j=JSON.parse(e.data);const d=j.data;if(d&&d.symbol&&d.lastPrice){feeds.backoff.mexc=1000;ps.filter(p=>sym(p)===d.symbol).forEach(p=>applyPrice(p,parseFloat(d.lastPrice),'ws'))}}catch(err){}};
+ ws.onclose=()=>reconnect('mexc',startMexc);
+ ws.onerror=()=>{try{ws.close()}catch(e){}};
+ feeds.timers.push(setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({method:'ping'}))},15000));
+}
+async function restPrice(p){
+ if(p.exchange==='binance'){const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbol='+p.pair);const j=await r.json();return parseFloat(j.price)}
+ if(p.exchange==='okx'){const inst=p.pair.replace(/USDT$/,'-USDT');const r=await fetch('https://www.okx.com/api/v5/market/ticker?instId='+inst);const j=await r.json();return parseFloat(j.data[0].last)}
+ if(p.exchange==='mexc'){const r=await fetch('https://api.mexc.com/api/v3/ticker/price?symbol='+p.pair);const j=await r.json();return parseFloat(j.price)}
+ return NaN;
+}
+function startRestFallbacks(){
+ // If a CEX position got no WS update in 8s, poll REST every 2.5s (labeled as poll, never as live stream).
+ const tick=async()=>{
+  if(!feeds.running)return;
+  for(const p of positions.filter(x=>x.sourceType==='cex'&&x.pair)){
+   if(p.updatedAt&&Date.now()-p.updatedAt<8000)continue;
+   try{const price=await restPrice(p);if(price>0)applyPrice(p,price,'poll')}catch(e){/* stale flag will show */}
+  }
+ };
+ feeds.timers.push(setInterval(tick,2500));
+}
+async function fetchDex(p){
+ try{
+  const r=await fetch('/api/check?address='+encodeURIComponent(p.addr));
+  if(r.ok){const j=await r.json();if(j.pair&&j.pair.priceUsd)return{price:parseFloat(j.pair.priceUsd),img:(j.pair.info&&j.pair.info.imageUrl)||''}}
+ }catch(e){}
+ const r=await fetch('https://api.dexscreener.com/latest/dex/tokens/'+encodeURIComponent(p.addr));
+ const j=await r.json();
+ const pairs=(j.pairs||[]).sort((x,y)=>((y.liquidity&&y.liquidity.usd)||0)-((x.liquidity&&x.liquidity.usd)||0));
+ if(!pairs.length)throw new Error('no pair');
+ return{price:parseFloat(pairs[0].priceUsd),img:(pairs[0].info&&pairs[0].info.imageUrl)||''};
+}
+function startDexPoll(){
+ const tick=async()=>{
+  if(!feeds.running)return;
+  for(const p of positions.filter(x=>x.sourceType==='dex'&&x.addr)){
+   try{const got=await fetchDex(p);applyPrice(p,got.price,'poll',got.img)}catch(e){/* stale flag covers failure */}
+  }
+ };
+ tick();
+ feeds.timers.push(setInterval(tick,10000));
+}
+function refreshLive(){restartFeeds();$('status').textContent='Price feeds restarted. CEX streams live; DEX refreshes every ~10s. Watch the source badge and freshness on each card.'}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){stopFeeds()}
+ else{restartFeeds()}
+});
+// Freshness ticker: re-render "Xs ago"/stale every 5s without touching prices.
+setInterval(()=>{if(!document.hidden)render()},5000);
+
+function simulateTick(){
+ if(!positions.length){$('status').textContent='Add a position first, then simulate.';return}
+ positions.forEach(p=>{
+  const drift=(Math.random()-0.46)*0.14; // slight upward bias so TPs can hit in a demo
+  p.current=Math.max(p.current*(1+drift),p.entry*0.0001);
+  p.updatedAt=Date.now();
+ });
+ save();render();checkAlarms(true);
+ $('status').textContent='Simulated tick applied (±~7% per position, demo only — not market data).';
+}
+
+// ---- Alarms: banner + beep + Notification, once per crossing ----
+function toggleSound(){
+ soundOn=!soundOn;
+ $('soundBtn').textContent=soundOn?'🔊 Sound on':'🔇 Sound off';
+ if(soundOn){
+  try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume()}catch(e){}
+  if('Notification' in window&&Notification.permission==='default')Notification.requestPermission();
+  beep(880,0.12);
+ }
+}
+function beep(freq,dur){
+ if(!soundOn||!audioCtx)return;
+ try{
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.frequency.value=freq;o.type='sine';g.gain.value=0.15;
+  o.connect(g);g.connect(audioCtx.destination);
+  o.start();o.stop(audioCtx.currentTime+dur);
+ }catch(e){}
+}
+function fireAlarm(p,kind){
+ const msg=(kind==='tp'?'🎯 TAKE PROFIT':'🛑 STOP LOSS')+' — $'+p.symbol+' at '+fmtPrice(p.current)+' ('+fmtPct(pnlPct(p))+', '+fmtUsd(pnlUsd(p))+') on '+(p.venue||'your venue');
+ const b=$('alarmBanner');b.textContent=msg;b.className=kind;b.style.display='block';
+ setTimeout(()=>{b.style.display='none'},12000);
+ beep(kind==='tp'?1175:392,0.35);setTimeout(()=>beep(kind==='tp'?1568:330,0.35),380);
+ if('Notification' in window&&Notification.permission==='granted'){try{new Notification('Exit Radar Tracker',{body:msg})}catch(e){}}
+ alarmLog.unshift({t:Date.now(),symbol:p.symbol,kind:kind,price:p.current});
+ save();renderLog();
+}
+function checkAlarms(announce){
+ let fired=false;
+ positions.forEach(p=>{
+  const st=state(p);
+  if(st!=='open'&&p.armed){p.armed=false;fired=true;if(announce)fireAlarm(p,st);else{alarmLog.unshift({t:Date.now(),symbol:p.symbol,kind:st,price:p.current})}}
+  if(st==='open')p.armed=true; // re-arm once price is back inside the levels
+ });
+ if(fired){save();render()}
+}
+
+sourceTypeChanged();load();render();checkAlarms(false);render();restartFeeds();
+</script></body></html>
