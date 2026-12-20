@@ -22,7 +22,7 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}}
 .stat{background:#090e14;border:1px solid #1c2938;border-radius:14px;padding:14px}.stat b{display:block;font-size:22px;margin-top:4px}.stat span{color:#8ea3b8;font-size:12px;text-transform:uppercase;letter-spacing:.07em}
 .ok{color:#3dff8f}.warn{color:#ffd166}.bad{color:#ff5d73}
-.note{color:#8ea3b8;line-height:1.55}.hidden{display:none}.small{color:#8ea3b8}
+.note{color:#8ea3b8;line-height:1.55}.hidden{display:none!important}.small{color:#8ea3b8}
 .pos{background:#090e14;border:1px solid #1c2938;border-radius:16px;padding:16px;margin-top:14px}
 .pos.hit-tp{border-color:#3dff8f}.pos.hit-sl{border-color:#ff5d73}
 .poshead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -77,6 +77,8 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 .type-long{color:#3dff8f;border-color:#1e4d33}.type-short{color:#ff5d73;border-color:#5a1e2a}.type-spot{color:#9fb3c8}
 .picked{display:flex;align-items:center;gap:12px;background:#090e14;border:1px solid #1e4d33;border-radius:14px;padding:12px 14px;margin-top:12px}
 .picked .avatar{width:40px;height:40px}
+.undobar{display:flex;align-items:center;gap:12px;background:#2b230c;border:1px solid #5a4a1e;color:#ffd166;border-radius:14px;padding:12px 14px;margin-top:14px;font-size:14px}
+.undobar button{margin:0;padding:8px 14px;font-size:14px}
 details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 </style></head><body><div class="wrap">
 <a class="badge" href="index.html">← Exit Radar</a>
@@ -96,6 +98,7 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 <button class="ghost" onclick="loadExamples()">Load examples</button>
 <button class="ghost" onclick="clearAll()">Clear all</button>
 </div>
+<div class="undobar hidden" id="undoBar"><span id="undoMsg"></span><button type="button" onclick="undoLast()">↩ Undo</button><button type="button" class="ghost small" onclick="dismissUndo()">Dismiss</button></div>
 <div class="stats">
 <div class="stat"><span>Total invested</span><b id="tInvested">—</b></div>
 <div class="stat"><span>Total PnL</span><b id="tPnl">—</b></div>
@@ -189,7 +192,8 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const LS_KEY='exitRadarTrackerPositions', LS_LOG='exitRadarTrackerAlarms';
+const LS_KEY='exitRadarTrackerPositions', LS_LOG='exitRadarTrackerAlarms', LS_BACKUP='exitRadarTrackerBackup';
+let undoSnapshot=null;
 let positions=[], alarmLog=[], mode='list', showIdx=0, showTimer=null, showPaused=false, soundOn=false, audioCtx=null, editingId=null;
 let picked=null, formType='long', levelMode={tp:'pct',sl:'pct'}, suggestItems=[], suggestSel=0, searchTimer=null, searchSeq=0;
 
@@ -248,9 +252,45 @@ function load(){
  try{alarmLog=JSON.parse(localStorage.getItem(LS_LOG)||'[]')}catch(e){alarmLog=[]}
  if(!positions){positions=EXAMPLES.map(e=>Object.assign({id:uid(),armed:true,img:''},e));save()}
  positions.forEach(p=>{if(p.armed===undefined)p.armed=true;if(!p.sourceType)p.sourceType=p.addr?'dex':'manual';if(!p.type)p.type='long';if(!p.lev)p.lev=1});
+ try{const b=JSON.parse(localStorage.getItem(LS_BACKUP)||'null');if(b&&Array.isArray(b.positions))undoSnapshot=b}catch(e){}
 }
-function loadExamples(){positions=EXAMPLES.map(e=>Object.assign({id:uid(),armed:true,img:''},e));save();render();checkAlarms(false);restartFeeds();$('status').textContent='Examples loaded (KNEL, ESPORTS, PIXEL with recent real prices). Edit or delete them freely.'}
-function clearAll(){positions=[];alarmLog=[];save();render();restartFeeds();$('status').textContent='Cleared. Add your first position below.'}
+function exampleKey(p){return (p.symbol||'').toUpperCase()+'|'+(p.pair||'')+'|'+(p.addr||'')}
+function loadExamples(){
+ const have=new Set(positions.map(exampleKey));
+ const fresh=EXAMPLES.filter(e=>!have.has(exampleKey(e)));
+ fresh.forEach(e=>positions.push(Object.assign({id:uid(),armed:true,img:''},e)));
+ save();render();checkAlarms(false);restartFeeds();
+ $('status').textContent=fresh.length?('Added '+fresh.length+' example position'+(fresh.length>1?'s':'')+' ('+fresh.map(e=>e.symbol).join(', ')+'). Your own positions were kept.'):'Examples already here — nothing added, your positions untouched.';
+}
+function snapshotForUndo(label){
+ undoSnapshot={label:label,t:new Date().toISOString(),positions:JSON.parse(JSON.stringify(positions)),alarmLog:JSON.parse(JSON.stringify(alarmLog))};
+ try{localStorage.setItem(LS_BACKUP,JSON.stringify(undoSnapshot))}catch(e){}
+ showUndoBar();
+}
+function showUndoBar(){
+ const bar=$('undoBar');if(!bar||!undoSnapshot)return;
+ $('undoMsg').textContent='↩ '+undoSnapshot.label+' — snapshot of '+undoSnapshot.positions.length+' position'+(undoSnapshot.positions.length===1?'':'s')+' saved. Undo restores it exactly.';
+ bar.classList.remove('hidden');
+}
+function dismissUndo(){undoSnapshot=null;try{localStorage.removeItem(LS_BACKUP)}catch(e){}$('undoBar').classList.add('hidden')}
+function undoLast(){
+ if(!undoSnapshot){try{undoSnapshot=JSON.parse(localStorage.getItem(LS_BACKUP)||'null')}catch(e){}}
+ if(!undoSnapshot)return;
+ const snap=undoSnapshot;
+ // swap: current state becomes the new snapshot, so Undo itself is undoable
+ undoSnapshot={label:'Before undo',t:new Date().toISOString(),positions:JSON.parse(JSON.stringify(positions)),alarmLog:JSON.parse(JSON.stringify(alarmLog))};
+ try{localStorage.setItem(LS_BACKUP,JSON.stringify(undoSnapshot))}catch(e){}
+ positions=JSON.parse(JSON.stringify(snap.positions));alarmLog=JSON.parse(JSON.stringify(snap.alarmLog||[]));
+ save();render();restartFeeds();showUndoBar();
+ $('status').textContent='Restored '+positions.length+' position'+(positions.length===1?'':'s')+' from the snapshot. Undo again to go back.';
+}
+function clearAll(){
+ if(!positions.length&&!alarmLog.length){$('status').textContent='Already empty — nothing to clear.';return}
+ if(!confirm('Clear all '+positions.length+' position(s) and the alarm log? A snapshot is saved first — you can Undo right after (it also survives a page reload).'))return;
+ snapshotForUndo('Cleared all');
+ positions=[];alarmLog=[];save();render();restartFeeds();
+ $('status').textContent='Cleared. Hit Undo above to bring everything back, or add your first position below.';
+}
 
 // ---- Avatar: deterministic color + initial, or Dexscreener image ----
 function avatarHtml(p,big){
@@ -445,7 +485,15 @@ function pickSuggestion(i){
  $('formStatus').textContent='Token picked. Set type/size/TP/SL and hit Add — or just hit Add for defaults.';
  updateHints();
 }
-function clearPicked(){picked=null;$('pickedBox').classList.add('hidden');$('fSearch').value='';updateHints()}
+function clearPicked(){
+ picked=null;hideSuggest();
+ const pb=$('pickedBox');pb.classList.add('hidden');pb.innerHTML='';
+ ['fSearch','fSymbol','fPair','fAddr','fVenue'].forEach(id=>{$(id).value=''});
+ $('fSourceType').value='cex';sourceTypeChanged();
+ $('formStatus').textContent='';
+ updateHints();
+ $('fSearch').focus();
+}
 
 // ---- Type / leverage / level modes ----
 function setType(t){
@@ -586,7 +634,7 @@ function editPosition(id){
 }
 function cancelEdit(){editingId=null;$('saveBtn').textContent='Add position →';$('formTitle').textContent='Add a position';$('cancelEdit').classList.add('hidden');
  ['fSymbol','fVenue','fEntry','fSize','fCurrent','fTp','fSl','fAddr','fPair'].forEach(id=>$(id).value='')}
-function deletePosition(id){positions=positions.filter(x=>x.id!==id);save();render();restartFeeds()}
+function deletePosition(id){const p=positions.find(x=>x.id===id);snapshotForUndo('Deleted '+(p?p.symbol:'position'));positions=positions.filter(x=>x.id!==id);save();render();restartFeeds();$('status').textContent='Position deleted. Undo above restores it.'}
 function manualPrice(id){
  const p=positions.find(x=>x.id===id);if(!p)return;
  const v=parseFloat($('mp-'+id).value);
@@ -786,5 +834,5 @@ function checkAlarms(announce){
  if(fired){save();render()}
 }
 
-sourceTypeChanged();setType('long');updateHints();load();render();checkAlarms(false);render();restartFeeds();
+sourceTypeChanged();setType('long');updateHints();load();render();checkAlarms(false);render();restartFeeds();showUndoBar();
 </script></body></html>
