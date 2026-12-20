@@ -62,11 +62,27 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 .flash-up{transition:color .2s;color:#3dff8f!important}
 .flash-down{transition:color .2s;color:#ff5d73!important}
 .ago{color:#8ea3b8;font-size:12px}
+.searchwrap{position:relative}
+.suggest{position:absolute;left:0;right:0;top:100%;z-index:20;background:#0d1219;border:1px solid #2a3d55;border-radius:14px;margin-top:6px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.suggest .row{display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer;border-top:1px solid #162231}
+.suggest .row:first-child{border-top:0}
+.suggest .row.sel,.suggest .row:hover{background:#162231}
+.suggest .avatar{width:34px;height:34px;font-size:15px}
+.suggest .meta{margin-left:auto;text-align:right;color:#9fb3c8;font-size:13px;white-space:nowrap}
+.suggest .sub2{color:#8ea3b8;font-size:12px}
+.seg{display:flex;gap:6px;margin-top:6px}
+.seg button{margin:0;padding:10px 16px;font-size:14px;background:#162231;color:#dbe7f3;border:1px solid #2a3d55}
+.seg button.active{background:#3dff8f;color:#04120a;border-color:#3dff8f}
+.seg.small button{padding:7px 10px;font-size:12px}
+.type-long{color:#3dff8f;border-color:#1e4d33}.type-short{color:#ff5d73;border-color:#5a1e2a}.type-spot{color:#9fb3c8}
+.picked{display:flex;align-items:center;gap:12px;background:#090e14;border:1px solid #1e4d33;border-radius:14px;padding:12px 14px;margin-top:12px}
+.picked .avatar{width:40px;height:40px}
+details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 </style></head><body><div class="wrap">
 <a class="badge" href="index.html">← Exit Radar</a>
 <span class="badge">TRACKER · prototype</span>
 <h1>Exit Radar asks if you <em>can</em> sell.<br>This asks: <em>do you need to, now?</em></h1>
-<p class="sub">Every position in one place, wherever it lives — OKX, MEXC, Phantom, wherever. Live PnL, distance to take profit and stop loss, and an alarm when a level hits. Long positions only in this prototype.</p>
+<p class="sub">Every position in one place, wherever it lives — OKX, MEXC, Phantom, wherever. Live PnL, distance to take profit and stop loss, and an alarm when a level hits. Long, short or spot — with leverage, live market cap, and TP/SL by price, % or market cap.</p>
 
 <div id="alarmBanner"></div>
 
@@ -103,21 +119,44 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 
 <div class="card">
 <h2 style="margin:0" id="formTitle">Add a position</h2>
-<p class="note">Fastest way: type just the symbol (e.g. WIF) <b>or</b> paste the token contract address — we detect the source, fetch the live price and fill the rest. Entry blank = current price. TP blank = +50%, SL blank = −30%, size blank = $100. Edit anything before saving.</p>
+<p class="note">Start typing a token name or ticker and pick it — price, icon and market cap fill in automatically. Then set type, size and TP/SL. Defaults: Long, $100, TP +50%, SL −30%.</p>
+<label>🔎 Search token</label>
+<div class="searchwrap">
+<input id="fSearch" placeholder="Type WIF, KNEL, ESPORTS, dogwifhat…" autocomplete="off" oninput="searchInput()" onkeydown="searchKey(event)">
+<div class="suggest hidden" id="suggestBox"></div>
+</div>
+<div class="picked hidden" id="pickedBox"></div>
+<div class="grid3">
+<div><label>Position type</label><div class="seg" id="typeSeg">
+<button type="button" data-t="long" class="active" onclick="setType('long')">📈 Long</button>
+<button type="button" data-t="short" onclick="setType('short')">📉 Short</button>
+<button type="button" data-t="spot" onclick="setType('spot')">🪙 Spot</button>
+</div></div>
+<div id="levWrap"><label>Leverage (x)</label><input id="fLev" type="number" step="any" min="1" max="125" value="1" oninput="updateHints()"></div>
+<div><label>Size / margin (USD)</label><input id="fSize" type="number" step="any" min="0" placeholder="blank = $100"></div>
+</div>
 <div class="grid">
-<div><label>Token symbol / name</label><input id="fSymbol" placeholder="WIF" oninput="formAutoDetect()"></div>
+<div><label>Entry price (USD, optional)</label><input id="fEntry" type="number" step="any" min="0" placeholder="blank = live price now" oninput="updateHints()"></div>
 <div><label>Where is it? (venue)</label><input id="fVenue" placeholder="MEXC futures / Phantom / OKX…"></div>
 </div>
-<div class="grid3">
-<div><label>Entry price (USD, optional)</label><input id="fEntry" type="number" step="any" min="0" placeholder="blank = live price now"></div>
-<div><label>Position size (USD, optional)</label><input id="fSize" type="number" step="any" min="0" placeholder="blank = $100"></div>
+<div class="grid">
+<div><label>🎯 Take profit</label><div class="seg small" id="tpModeSeg">
+<button type="button" data-m="pct" class="active" onclick="setLevelMode('tp','pct')">% move</button>
+<button type="button" data-m="price" onclick="setLevelMode('tp','price')">Price</button>
+<button type="button" data-m="mc" onclick="setLevelMode('tp','mc')">Market cap</button>
+</div><input id="fTp" type="number" step="any" min="0" placeholder="50" oninput="updateHints()"><p class="note" id="tpHint" style="margin:6px 0 0"></p></div>
+<div><label>🛑 Stop loss</label><div class="seg small" id="slModeSeg">
+<button type="button" data-m="pct" class="active" onclick="setLevelMode('sl','pct')">% move</button>
+<button type="button" data-m="price" onclick="setLevelMode('sl','price')">Price</button>
+<button type="button" data-m="mc" onclick="setLevelMode('sl','mc')">Market cap</button>
+</div><input id="fSl" type="number" step="any" min="0" placeholder="30" oninput="updateHints()"><p class="note" id="slHint" style="margin:6px 0 0"></p></div>
+</div>
+<details id="advancedBox"><summary>Advanced: manual symbol / pair / contract</summary>
+<div class="grid">
+<div><label>Token symbol / name</label><input id="fSymbol" placeholder="WIF" oninput="formAutoDetect()"></div>
 <div><label>Current price (USD, optional)</label><input id="fCurrent" type="number" step="any" min="0" placeholder="defaults to entry"></div>
 </div>
-<div class="grid">
-<div><label>Take profit (USD, optional)</label><input id="fTp" type="number" step="any" min="0" placeholder="blank = entry +50%"></div>
-<div><label>Stop loss (USD, optional)</label><input id="fSl" type="number" step="any" min="0" placeholder="blank = entry −30%"></div>
-</div>
-<label>Price source (auto-detected)</label><p class="note" style="margin:0 0 8px">Paste a contract address in the symbol or pair field and it switches to DEX automatically. A plain ticker like WIF is treated as a CEX pair (WIFUSDT).</p>
+<label>Price source (auto-detected)</label>
 <select id="fSourceType" onchange="sourceTypeChanged()">
 <option value="cex">CEX symbol — real-time stream</option>
 <option value="dex">DEX token address — Dexscreener (~10s)</option>
@@ -134,6 +173,7 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 <div id="dexFields" class="hidden">
 <label>Token address (DEX)</label><input id="fAddr" placeholder="Paste token contract address" oninput="formAutoDetect()">
 </div>
+</details>
 <button onclick="savePosition()" id="saveBtn">Add position →</button>
 <button class="ghost hidden" id="cancelEdit" onclick="cancelEdit()">Cancel edit</button>
 <p class="note" id="formStatus"></p>
@@ -151,30 +191,55 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 const $=id=>document.getElementById(id);
 const LS_KEY='exitRadarTrackerPositions', LS_LOG='exitRadarTrackerAlarms';
 let positions=[], alarmLog=[], mode='list', showIdx=0, showTimer=null, showPaused=false, soundOn=false, audioCtx=null, editingId=null;
+let picked=null, formType='long', levelMode={tp:'pct',sl:'pct'}, suggestItems=[], suggestSel=0, searchTimer=null, searchSeq=0;
 
 const EXAMPLES=[
- {symbol:'KNEL',venue:'Phantom / DEX',entry:0.00004344,size:30,current:0.00001333,tp:0.00013,sl:0.00001,sourceType:'dex',addr:'4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL',example:true},
- {symbol:'ESPORTS',venue:'MEXC futures',entry:0.007473,size:200,current:0.00705,tp:0.012,sl:0.0058,sourceType:'cex',exchange:'mexc',pair:'ESPORTSUSDT',addr:'',example:true},
- {symbol:'PIXEL',venue:'MEXC futures',entry:0.00230,size:150,current:0.00242,tp:0.004,sl:0.0018,sourceType:'cex',exchange:'mexc',pair:'PIXELUSDT',addr:'',example:true}
+ {symbol:'KNEL',venue:'Phantom / DEX',entry:0.00004344,size:30,current:0.00001333,tp:0.00013,sl:0.00001,type:'spot',lev:1,sourceType:'dex',addr:'4TXCFmW6aKoRmjzmKEeyd1iarqymngoxd1sxaPENFKNL',example:true},
+ {symbol:'ESPORTS',venue:'MEXC futures',entry:0.007473,size:200,current:0.00705,tp:0.012,sl:0.0058,type:'long',lev:1,sourceType:'cex',exchange:'mexc',pair:'ESPORTSUSDT',addr:'',example:true},
+ {symbol:'PIXEL',venue:'MEXC futures',entry:0.00230,size:150,current:0.00242,tp:0.004,sl:0.0018,type:'long',lev:1,sourceType:'cex',exchange:'mexc',pair:'PIXELUSDT',addr:'',example:true}
 ];
 
 function uid(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function fmtUsd(n){if(n==null||isNaN(n))return '—';const s=n<0?'−':'';return s+'$'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:Math.abs(n)<10?2:0})}
 function fmtPrice(n){if(n==null||isNaN(n)||n<=0)return '—';if(n>=1)return '$'+n.toLocaleString('en-US',{maximumFractionDigits:4});return '$'+n.toPrecision(4)}
 function fmtPct(n){if(n==null||isNaN(n))return '—';return (n>=0?'+':'−')+Math.abs(n).toFixed(1)+'%'}
+function fmtMc(n){if(n==null||isNaN(n)||n<=0)return '—';if(n>=1e9)return '$'+(n/1e9).toFixed(2)+'B';if(n>=1e6)return '$'+(n/1e6).toFixed(2)+'M';if(n>=1e3)return '$'+(n/1e3).toFixed(1)+'k';return '$'+n.toFixed(0)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
-// ---- Core math (long only) ----
-function amount(p){return p.entry>0?p.size/p.entry:0}
-function pnlUsd(p){return amount(p)*(p.current-p.entry)}
-function pnlPct(p){return p.entry>0?(p.current/p.entry-1)*100:0}
-function distToTp(p){return p.current>0?(p.tp/p.current-1)*100:0}   // % up needed to hit TP
-function distToSl(p){return p.current>0?(1-p.sl/p.current)*100:0}   // % drop allowed before SL
-function progress(p){ // 0 at SL, 1 at TP
- if(!(p.tp>p.sl))return 0.5;
+// ---- Core math (long / short / spot, leverage) ----
+function dir(p){return p.type==='short'?-1:1}
+function lev(p){return p.type==='spot'?1:Math.max(1,p.lev||1)}
+function amount(p){return p.entry>0?(p.size*lev(p))/p.entry:0} // notional / entry
+function pnlUsd(p){return amount(p)*(p.current-p.entry)*dir(p)}
+function priceMovePct(p){return p.entry>0?(p.current/p.entry-1)*100*dir(p):0}
+function pnlPct(p){return priceMovePct(p)*lev(p)} // % on margin
+function liqPrice(p){const l=lev(p);if(l<=1)return null;return p.type==='short'?p.entry*(1+1/l):p.entry*(1-1/l)}
+function distToTp(p){return p.current>0?Math.abs(p.tp/p.current-1)*100:0}
+function distToSl(p){return p.current>0?Math.abs(1-p.sl/p.current)*100:0}
+function progress(p){ // 0 at SL, 1 at TP (direction-aware)
+ if(p.tp===p.sl)return 0.5;
  return Math.min(1,Math.max(0,(p.current-p.sl)/(p.tp-p.sl)));
 }
-function state(p){if(p.current>=p.tp)return 'tp';if(p.current<=p.sl)return 'sl';return 'open'}
+function state(p){
+ if(p.type==='short'){if(p.current<=p.tp)return 'tp';if(p.current>=p.sl)return 'sl';return 'open'}
+ if(p.current>=p.tp)return 'tp';if(p.current<=p.sl)return 'sl';return 'open';
+}
+function typeBadge(p){
+ const l=lev(p);
+ const label=p.type==='short'?'📉 SHORT':p.type==='spot'?'🪙 SPOT':'📈 LONG';
+ return '<span class="venue type-'+(p.type||'long')+'">'+label+(l>1?' '+l+'x':'')+'</span>';
+}
+// TP/SL resolution: mode pct|price|mc -> price. mc needs current price + current MC.
+function resolveLevel(mode,val,entry,type,kind,curPrice,curMc){
+ if(!(val>0))return null;
+ if(mode==='price')return val;
+ if(mode==='mc'){
+  if(!(curPrice>0&&curMc>0))return null;
+  return curPrice*(val/curMc);
+ }
+ const d=type==='short'?-1:1;
+ return kind==='tp'?entry*(1+d*val/100):entry*(1-d*val/100);
+}
 
 // ---- Persistence ----
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(positions));localStorage.setItem(LS_LOG,JSON.stringify(alarmLog.slice(0,30)))}catch(e){}}
@@ -182,7 +247,7 @@ function load(){
  try{positions=JSON.parse(localStorage.getItem(LS_KEY)||'null')||null}catch(e){positions=null}
  try{alarmLog=JSON.parse(localStorage.getItem(LS_LOG)||'[]')}catch(e){alarmLog=[]}
  if(!positions){positions=EXAMPLES.map(e=>Object.assign({id:uid(),armed:true,img:''},e));save()}
- positions.forEach(p=>{if(p.armed===undefined)p.armed=true;if(!p.sourceType)p.sourceType=p.addr?'dex':'manual'});
+ positions.forEach(p=>{if(p.armed===undefined)p.armed=true;if(!p.sourceType)p.sourceType=p.addr?'dex':'manual';if(!p.type)p.type='long';if(!p.lev)p.lev=1});
 }
 function loadExamples(){positions=EXAMPLES.map(e=>Object.assign({id:uid(),armed:true,img:''},e));save();render();checkAlarms(false);restartFeeds();$('status').textContent='Examples loaded (KNEL, ESPORTS, PIXEL with recent real prices). Edit or delete them freely.'}
 function clearAll(){positions=[];alarmLog=[];save();render();restartFeeds();$('status').textContent='Cleared. Add your first position below.'}
@@ -215,15 +280,19 @@ function posCard(p){
  return '<div class="pos'+(st==='tp'?' hit-tp':st==='sl'?' hit-sl':'')+'">'
  +'<div class="poshead">'+avatarHtml(p)
  +'<div><div class="posname">$'+esc(p.symbol)+'</div><div class="small"><span class="'+(p.flash||'')+'">'+fmtPrice(p.current)+'</span> now · entry '+fmtPrice(p.entry)+' <span class="ago">'+agoText(p)+'</span></div></div>'
- +'<span class="venue">'+esc(p.venue||'—')+'</span>'+sourceBadge(p)+(p.example?'<span class="ex">EXAMPLE</span>':'')+badge
+ +'<span class="venue">'+esc(p.venue||'—')+'</span>'+typeBadge(p)+sourceBadge(p)+(p.example?'<span class="ex">EXAMPLE</span>':'')+badge
  +'<div class="pnl"><b class="'+(pu>=0?'ok':'bad')+'">'+fmtUsd(pu)+'</b><span class="'+(pc>=0?'ok':'bad')+'">'+fmtPct(pc)+'</span></div></div>'
  +'<div class="bar"><i style="width:'+(progress(p)*100).toFixed(1)+'%"></i></div>'
  +'<div class="barlabels"><span>🛑 SL '+fmtPrice(p.sl)+' ('+distToSl(p).toFixed(1)+'% room)</span><span>🎯 TP '+fmtPrice(p.tp)+' ('+distToTp(p).toFixed(1)+'% to go)</span></div>'
  +'<div class="posgrid">'
- +'<div><span>Invested</span><b>'+fmtUsd(p.size)+'</b></div>'
+ +'<div><span>'+(lev(p)>1?'Margin':'Invested')+'</span><b>'+fmtUsd(p.size)+(lev(p)>1?' · '+fmtUsd(p.size*lev(p))+' notional':'')+'</b></div>'
  +'<div><span>Value now</span><b>'+fmtUsd(p.size+pu)+'</b></div>'
  +'<div><span>Token amount</span><b>'+amount(p).toLocaleString('en-US',{maximumFractionDigits:0})+'</b></div>'
+ +'<div><span>Market cap</span><b>'+(p.mc?fmtMc(p.mc):'—')+'</b></div>'
  +'<div><span>Price source</span><b>'+esc(sourceLabel(p))+'</b></div>'
+ +(liqPrice(p)?'<div><span>Liq. price (approx)</span><b class="warn">'+fmtPrice(liqPrice(p))+'</b></div>':'')
+ +(p.tpMc?'<div><span>TP target</span><b>'+fmtMc(p.tpMc)+' mcap</b></div>':'')
+ +(p.slMc?'<div><span>SL target</span><b>'+fmtMc(p.slMc)+' mcap</b></div>':'')
  +'</div>'
  +'<div class="posactions">'
  +'<div class="manual"><div><label>Set current price</label><input id="mp-'+p.id+'" type="number" step="any" min="0" value="'+p.current+'"></div>'
@@ -242,10 +311,10 @@ function renderShow(){
  showIdx=Math.min(showIdx,positions.length-1);if(showIdx<0)showIdx=0;
  const p=positions[showIdx], st=state(p), pc=pnlPct(p), pu=pnlUsd(p);
  body.innerHTML=avatarHtml(p,true)
- +'<div class="posname" style="font-size:30px;margin-top:12px">$'+esc(p.symbol)+' <span class="venue">'+esc(p.venue||'—')+'</span>'+(p.example?' <span class="ex">EXAMPLE</span>':'')+'</div>'
+ +'<div class="posname" style="font-size:30px;margin-top:12px">$'+esc(p.symbol)+' <span class="venue">'+esc(p.venue||'—')+'</span> '+typeBadge(p)+' '+(p.example?' <span class="ex">EXAMPLE</span>':'')+'</div>'
  +'<div class="bigpnl '+(pu>=0?'ok':'bad')+'">'+fmtUsd(pu)+'</div>'
  +'<div class="bigpct '+(pc>=0?'ok':'bad')+'">'+fmtPct(pc)+'</div>'
- +'<p class="note"><span class="'+(p.flash||'')+'">'+fmtPrice(p.current)+'</span> now · entry '+fmtPrice(p.entry)+' · invested '+fmtUsd(p.size)+' · '+esc(sourceLabel(p))+' <span class="ago">'+agoText(p)+'</span></p>'
+ +'<p class="note"><span class="'+(p.flash||'')+'">'+fmtPrice(p.current)+'</span> now · entry '+fmtPrice(p.entry)+' · invested '+fmtUsd(p.size)+(p.mc?' · mcap '+fmtMc(p.mc):'')+' · '+esc(sourceLabel(p))+' <span class="ago">'+agoText(p)+'</span></p>'
  +'<div class="bar"><i style="width:'+(progress(p)*100).toFixed(1)+'%"></i></div>'
  +'<div class="barlabels"><span>🛑 SL '+fmtPrice(p.sl)+'</span><span>'+(st==='tp'?'🎯 TAKE PROFIT HIT':st==='sl'?'🛑 STOP LOSS HIT':distToTp(p).toFixed(1)+'% to TP · '+distToSl(p).toFixed(1)+'% room to SL')+'</span><span>🎯 TP '+fmtPrice(p.tp)+'</span></div>';
  dots.innerHTML=positions.map((x,i)=>'<button class="'+(i===showIdx?'active':'')+'" onclick="showGo('+i+')" aria-label="Position '+(i+1)+'"></button>').join('');
@@ -298,6 +367,117 @@ function formAutoDetect(){
   $('formStatus').textContent='Ticker detected — source set to CEX pair '+normalizePair(pair,sym)+'.';
  }
 }
+
+// ---- Search-as-you-type (Dexscreener + CEX suggestion) ----
+function dedupePairs(pairs){
+ const byAddr={};
+ (pairs||[]).forEach(pr=>{
+  const addr=pr.baseToken&&pr.baseToken.address;if(!addr)return;
+  const liq=(pr.liquidity&&pr.liquidity.usd)||0;
+  if(!byAddr[addr]||liq>((byAddr[addr].liquidity&&byAddr[addr].liquidity.usd)||0))byAddr[addr]=pr;
+ });
+ return Object.values(byAddr).sort((a,b)=>((b.liquidity&&b.liquidity.usd)||0)-((a.liquidity&&a.liquidity.usd)||0)).slice(0,8);
+}
+function searchInput(){
+ const q=$('fSearch').value.trim();
+ clearTimeout(searchTimer);
+ if(q.length<2){hideSuggest();return}
+ searchTimer=setTimeout(()=>runSearch(q),300);
+}
+async function runSearch(q){
+ const seq=++searchSeq;
+ const box=$('suggestBox');box.classList.remove('hidden');
+ box.innerHTML='<div class="row"><span class="small">Searching…</span></div>';
+ let items=[];
+ try{
+  const r=await fetch('https://api.dexscreener.com/latest/dex/search?q='+encodeURIComponent(q));
+  const j=await r.json();
+  items=dedupePairs(j.pairs).map(pr=>({kind:'dex',symbol:(pr.baseToken.symbol||'').replace(/^\$/,''),name:pr.baseToken.name||'',addr:pr.baseToken.address,chain:pr.chainId,dex:pr.dexId,price:parseFloat(pr.priceUsd),mc:pr.marketCap||pr.fdv||null,liq:(pr.liquidity&&pr.liquidity.usd)||0,img:(pr.info&&pr.info.imageUrl)||''}));
+ }catch(e){/* CEX row may still help */}
+ if(seq!==searchSeq)return;
+ const ticker=q.toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(/^[A-Z0-9]{2,12}$/.test(ticker)&&!looksLikeAddress(q)){
+  items.unshift({kind:'cex',symbol:ticker,name:ticker+'USDT perpetual/spot',pair:ticker+'USDT',price:null,mc:null,liq:null,img:''});
+ }
+ suggestItems=items;suggestSel=0;
+ if(!items.length){box.innerHTML='<div class="row"><span class="small">No matches for “'+esc(q)+'”. Try the contract address in Advanced, or a different spelling.</span></div>';return}
+ renderSuggest();
+}
+function renderSuggest(){
+ const box=$('suggestBox');
+ box.innerHTML=suggestItems.map((it,i)=>{
+  const av=it.img?'<div class="avatar"><img src="'+esc(it.img)+'" alt=""></div>':'<div class="avatar" style="background:#26364a;color:#dbe7f3">'+esc((it.symbol||'?').charAt(0))+'</div>';
+  const meta=it.kind==='cex'
+   ?'<div>CEX · MEXC/Binance/OKX</div><div class="sub2">live stream · validated on add</div>'
+   :'<div>'+fmtPrice(it.price)+' · mcap '+fmtMc(it.mc)+'</div><div class="sub2">liq '+fmtMc(it.liq)+' · '+esc(it.chain)+' / '+esc(it.dex)+'</div>';
+  return '<div class="row'+(i===suggestSel?' sel':'')+'" onclick="pickSuggestion('+i+')">'+av
+   +'<div><b>$'+esc(it.symbol)+'</b> <span class="small">'+esc(it.name)+'</span><div class="sub2">'+(it.kind==='cex'?esc(it.pair):esc(it.addr.slice(0,10))+'…')+'</div></div>'
+   +'<div class="meta">'+meta+'</div></div>';
+ }).join('');
+}
+function hideSuggest(){$('suggestBox').classList.add('hidden');suggestItems=[]}
+function searchKey(e){
+ if(!suggestItems.length)return;
+ if(e.key==='ArrowDown'){e.preventDefault();suggestSel=Math.min(suggestSel+1,suggestItems.length-1);renderSuggest()}
+ else if(e.key==='ArrowUp'){e.preventDefault();suggestSel=Math.max(suggestSel-1,0);renderSuggest()}
+ else if(e.key==='Enter'){e.preventDefault();pickSuggestion(suggestSel)}
+ else if(e.key==='Escape'){hideSuggest()}
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.searchwrap'))hideSuggest()});
+function pickSuggestion(i){
+ const it=suggestItems[i];if(!it)return;
+ picked=it;hideSuggest();
+ $('fSearch').value=it.symbol;
+ $('fSymbol').value=it.symbol;
+ if(it.kind==='dex'){
+  $('fAddr').value=it.addr;$('fSourceType').value='dex';
+  if(!$('fVenue').value)$('fVenue').value='DEX · '+it.chain;
+ }else{
+  $('fPair').value=it.pair;$('fSourceType').value='cex';
+  if(!$('fVenue').value)$('fVenue').value=$('fExchange').value.toUpperCase()+' futures';
+ }
+ sourceTypeChanged();
+ const pb=$('pickedBox');pb.classList.remove('hidden');
+ pb.innerHTML=(it.img?'<div class="avatar"><img src="'+esc(it.img)+'" alt=""></div>':'<div class="avatar" style="background:#26364a;color:#dbe7f3">'+esc((it.symbol||'?').charAt(0))+'</div>')
+  +'<div><b>$'+esc(it.symbol)+'</b> <span class="small">'+esc(it.name)+'</span><div class="small">'
+  +(it.kind==='cex'?esc(it.pair)+' · price streams live on add':fmtPrice(it.price)+' · mcap '+fmtMc(it.mc)+' · liq '+fmtMc(it.liq)+' · '+esc(it.chain)+' / '+esc(it.dex))
+  +'</div></div><button type="button" class="ghost small" style="margin-left:auto" onclick="clearPicked()">✕</button>';
+ $('formStatus').textContent='Token picked. Set type/size/TP/SL and hit Add — or just hit Add for defaults.';
+ updateHints();
+}
+function clearPicked(){picked=null;$('pickedBox').classList.add('hidden');$('fSearch').value='';updateHints()}
+
+// ---- Type / leverage / level modes ----
+function setType(t){
+ formType=t;
+ document.querySelectorAll('#typeSeg button').forEach(b=>b.classList.toggle('active',b.dataset.t===t));
+ $('levWrap').classList.toggle('hidden',t==='spot');
+ updateHints();
+}
+function setLevelMode(kind,mode){
+ levelMode[kind]=mode;
+ document.querySelectorAll('#'+kind+'ModeSeg button').forEach(b=>b.classList.toggle('active',b.dataset.m===mode));
+ const inp=$(kind==='tp'?'fTp':'fSl');
+ inp.placeholder=mode==='pct'?(kind==='tp'?'50':'30'):mode==='mc'?'e.g. 50000000':'price in USD';
+ updateHints();
+}
+function formEntryGuess(){
+ const e=parseFloat($('fEntry').value);if(e>0)return e;
+ if(picked&&picked.price>0)return picked.price;
+ return null;
+}
+function updateHints(){
+ ['tp','sl'].forEach(kind=>{
+  const hint=$(kind+'Hint'),mode=levelMode[kind],val=parseFloat($(kind==='tp'?'fTp':'fSl').value);
+  const entry=formEntryGuess(),curMc=picked?picked.mc:null,curPrice=picked?picked.price:entry;
+  if(mode==='mc'&&!(curMc>0)){hint.textContent='Market-cap mode needs a token picked from search (with known mcap). Pick one above, or use % / Price.';return}
+  const useVal=val>0?val:(mode==='pct'?(kind==='tp'?50:30):null);
+  if(!entry||!useVal){hint.textContent=mode==='pct'?'Blank = '+(kind==='tp'?'+50%':'−30%')+' from entry.':'';return}
+  const px=resolveLevel(mode,useVal,entry,formType,kind,curPrice,curMc);
+  hint.textContent=px?('→ '+(kind==='tp'?'TP':'SL')+' at '+fmtPrice(px)+(mode==='mc'?' ('+fmtMc(useVal)+' mcap)':'')+(val>0?'':' (default)')):'';
+ });
+}
+
 function readForm(){
  const rawSymbol=$('fSymbol').value.trim();
  const rawPair=$('fPair').value.trim();
@@ -309,6 +489,8 @@ function readForm(){
  if(found){addr=found;sourceType='dex';if(looksLikeAddress(rawSymbol))symbol=''}
  else if(sourceType!=='dex'&&(rawSymbol||rawPair))sourceType='cex';
  return{
+  type:formType,lev:formType==='spot'?1:Math.max(1,parseFloat($('fLev').value)||1),
+  name:picked?picked.name:'',img:picked?picked.img:'',mc:picked?picked.mc:null,
   symbol:symbol,
   venue:$('fVenue').value.trim(),
   entry:parseFloat($('fEntry').value),
@@ -326,7 +508,7 @@ async function fetchPriceOnce(f){
  if(f.sourceType==='dex'){
   if(!f.addr)throw new Error('no token address given');
   const got=await fetchDex({addr:f.addr});
-  return{price:got.price,img:got.img,symbol:got.symbol,via:'Dexscreener'};
+  return{price:got.price,img:got.img,symbol:got.symbol,mc:got.mc,via:'Dexscreener'};
  }
  if(f.sourceType==='cex'){
   if(!f.pair)throw new Error('no pair could be derived from the symbol');
@@ -360,9 +542,21 @@ async function savePosition(){
  }
  if(!(f.current>0))f.current=f.entry;
  if(!(f.size>0))f.size=100;
- if(!(f.tp>0))f.tp=f.entry*1.5;
- if(!(f.sl>0))f.sl=f.entry*0.7;
- if(!(f.sl<f.entry&&f.entry<f.tp)){$('formStatus').textContent='For a long, stop loss must be below entry and take profit above entry. Check the levels (or clear them for +50% / −30% defaults).';return}
+ if(fetched&&fetched.mc)f.mc=fetched.mc;
+ const curMc=f.mc||(picked?picked.mc:null);
+ const tpRaw=parseFloat($('fTp').value),slRaw=parseFloat($('fSl').value);
+ f.tpMc=levelMode.tp==='mc'&&tpRaw>0?tpRaw:null;
+ f.slMc=levelMode.sl==='mc'&&slRaw>0?slRaw:null;
+ f.tp=resolveLevel(levelMode.tp,tpRaw>0?tpRaw:(levelMode.tp==='pct'?50:null),f.entry,f.type,'tp',f.current,curMc);
+ f.sl=resolveLevel(levelMode.sl,slRaw>0?slRaw:(levelMode.sl==='pct'?30:null),f.entry,f.type,'sl',f.current,curMc);
+ if(!(f.tp>0)||!(f.sl>0)){
+  $('formStatus').textContent=(levelMode.tp==='mc'||levelMode.sl==='mc')
+   ?'Market-cap TP/SL needs a token with known market cap — pick it from search above, or switch TP/SL to % / Price.'
+   :'Set TP and SL (or clear them for +50% / −30% defaults).';return}
+ const levelsOk=f.type==='short'?(f.tp<f.entry&&f.entry<f.sl):(f.sl<f.entry&&f.entry<f.tp);
+ if(!levelsOk){$('formStatus').textContent=f.type==='short'
+   ?'For a short, take profit must be below entry and stop loss above entry. Check the levels (or clear them for defaults).'
+   :'Stop loss must be below entry and take profit above entry. Check the levels (or clear them for defaults).';return}
  if(!f.venue)f.venue=f.sourceType==='dex'?'DEX':(f.sourceType==='cex'?f.exchange.toUpperCase():'manual');
  const priceMsg=fetched?('Price found: '+fmtPrice(fetched.price)+' via '+fetched.via+'. '):(f.sourceType==='manual'?'Manual price. ':'Live price fetch failed ('+fetchError+') — saved with your entry price; the stream will keep trying. ');
  if(editingId){
@@ -374,7 +568,8 @@ async function savePosition(){
   positions.unshift(Object.assign({id:uid(),armed:true,img:fetched?fetched.img:'',updatedAt:fetched?Date.now():null},f));
   $('formStatus').textContent=priceMsg+'Position added — entry '+fmtPrice(f.entry)+', size '+fmtUsd(f.size)+', TP '+fmtPrice(f.tp)+', SL '+fmtPrice(f.sl)+'.';
  }
- ['fSymbol','fVenue','fEntry','fSize','fCurrent','fTp','fSl','fAddr','fPair'].forEach(id=>$(id).value='');
+ ['fSymbol','fVenue','fEntry','fSize','fCurrent','fTp','fSl','fAddr','fPair','fSearch'].forEach(id=>$(id).value='');
+ picked=null;$('pickedBox').classList.add('hidden');
  save();render();checkAlarms(true);restartFeeds();
 }
 function editPosition(id){
@@ -382,6 +577,9 @@ function editPosition(id){
  editingId=id;
  $('fSymbol').value=p.symbol;$('fVenue').value=p.venue||'';$('fEntry').value=p.entry;$('fSize').value=p.size;
  $('fCurrent').value=p.current;$('fTp').value=p.tp;$('fSl').value=p.sl;$('fAddr').value=p.addr||'';
+ setType(p.type||'long');$('fLev').value=p.lev||1;setLevelMode('tp','price');setLevelMode('sl','price');
+ picked=p.mc?{kind:p.sourceType,symbol:p.symbol,name:p.name||'',price:p.current,mc:p.mc,img:p.img||'',addr:p.addr||'',pair:p.pair||''}:null;
+ $('fSearch').value=p.symbol;updateHints();
  $('fSourceType').value=p.sourceType||(p.addr?'dex':'manual');$('fExchange').value=p.exchange||'mexc';$('fPair').value=p.pair||'';sourceTypeChanged();
  $('saveBtn').textContent='Save changes';$('formTitle').textContent='Edit $'+p.symbol;$('cancelEdit').classList.remove('hidden');
  window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
@@ -416,10 +614,10 @@ function sourceBadge(p){
  const dot=p.sourceType==='manual'?'':(stale?'🟡 ':'🟢 ');
  return '<span class="'+cls+'">'+dot+esc(sourceLabel(p))+(stale?' · stale':'')+'</span>';
 }
-function applyPrice(p,price,mode,img){
+function applyPrice(p,price,mode,img,mc){
  if(!(price>0))return;
  p.flash=price>p.current?'flash-up':price<p.current?'flash-down':'';
- p.current=price;p.updatedAt=Date.now();if(mode)p.feedMode=mode;if(img)p.img=img;
+ p.current=price;p.updatedAt=Date.now();if(mode)p.feedMode=mode;if(img)p.img=img;if(mc>0)p.mc=mc;
  save();render();checkAlarms(true);
 }
 function cexPositions(ex){return positions.filter(p=>p.sourceType==='cex'&&p.exchange===ex&&p.pair)}
@@ -487,13 +685,13 @@ function startRestFallbacks(){
 async function fetchDex(p){
  try{
   const r=await fetch('/api/check?address='+encodeURIComponent(p.addr));
-  if(r.ok){const j=await r.json();if(j.pair&&j.pair.priceUsd)return{price:parseFloat(j.pair.priceUsd),img:(j.pair.info&&j.pair.info.imageUrl)||'',symbol:(j.pair.baseToken&&j.pair.baseToken.symbol)||''}}
+  if(r.ok){const j=await r.json();if(j.pair&&j.pair.priceUsd)return{price:parseFloat(j.pair.priceUsd),img:(j.pair.info&&j.pair.info.imageUrl)||'',symbol:(j.pair.baseToken&&j.pair.baseToken.symbol)||'',mc:j.pair.marketCap||j.pair.fdv||null}}
  }catch(e){}
  const r=await fetch('https://api.dexscreener.com/latest/dex/tokens/'+encodeURIComponent(p.addr));
  const j=await r.json();
  const pairs=(j.pairs||[]).sort((x,y)=>((y.liquidity&&y.liquidity.usd)||0)-((x.liquidity&&x.liquidity.usd)||0));
  if(!pairs.length)throw new Error('no pair');
- return{price:parseFloat(pairs[0].priceUsd),img:(pairs[0].info&&pairs[0].info.imageUrl)||'',symbol:(pairs[0].baseToken&&pairs[0].baseToken.symbol)||''};
+ return{price:parseFloat(pairs[0].priceUsd),img:(pairs[0].info&&pairs[0].info.imageUrl)||'',symbol:(pairs[0].baseToken&&pairs[0].baseToken.symbol)||'',mc:pairs[0].marketCap||pairs[0].fdv||null};
 }
 async function fetchCexOnce(exchange,pair){
  // Try the chosen exchange first, then fall back to the others — the label says which one answered.
@@ -525,7 +723,7 @@ function startDexPoll(){
  const tick=async()=>{
   if(!feeds.running)return;
   for(const p of positions.filter(x=>x.sourceType==='dex'&&x.addr)){
-   try{const got=await fetchDex(p);applyPrice(p,got.price,'poll',got.img)}catch(e){/* stale flag covers failure */}
+   try{const got=await fetchDex(p);applyPrice(p,got.price,'poll',got.img,got.mc)}catch(e){/* stale flag covers failure */}
   }
  };
  tick();
@@ -588,5 +786,5 @@ function checkAlarms(announce){
  if(fired){save();render()}
 }
 
-sourceTypeChanged();load();render();checkAlarms(false);render();restartFeeds();
+sourceTypeChanged();setType('long');updateHints();load();render();checkAlarms(false);render();restartFeeds();
 </script></body></html>
