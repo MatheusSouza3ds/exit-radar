@@ -127,7 +127,7 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 
 <div class="card" id="walletCard">
 <h2 style="margin:0">Import Solana wallet <span class="small">(read-only)</span></h2>
-<p class="note">Paste any Solana address — no connection, no signature, nothing can move. Balances are read from the public Solana RPC, prices/market cap/liquidity from Dexscreener, and each holding becomes a spot position here. Imported positions mirror the wallet and don't use your free manual slots. New tokens enter at the current price (edit the entry afterwards to your real cost); re-importing preserves entries you already set and only updates quantity and price. Deleting an imported position only lasts until the next refresh — sell it on-chain or import a different wallet to clear it.</p>
+<p class="note">Paste any Solana address — no connection, no signature, nothing can move. Balances are read from public Solana data (Jupiter holdings), prices/market cap/liquidity from Dexscreener, and each holding becomes a spot position here. Imported positions mirror the wallet and don't use your free manual slots. New tokens enter at the current price (edit the entry afterwards to your real cost); re-importing preserves entries you already set and only updates quantity and price. Deleting an imported position only lasts until the next refresh — sell it on-chain or import a different wallet to clear it.</p>
 <div class="grid">
 <div><label>Solana wallet address</label><input id="walletAddr" placeholder="Paste Solana address…" autocomplete="off" spellcheck="false"></div>
 <div><label>&nbsp;</label><div class="toolbar"><button onclick="importWallet()" id="walletImportBtn" style="margin:0">Import wallet →</button>
@@ -1046,14 +1046,30 @@ async function importWallet(addrOverride){
  if(!isSolanaAddress(addr)){status.textContent='That does not look like a Solana address (base58, 32–44 chars). Paste the wallet public address — never a seed phrase or private key.';return}
  walletImporting=true;
  const btn=$('walletImportBtn');btn.disabled=true;btn.textContent='Importing…';
- status.textContent='Reading wallet from Solana RPC…';
+ status.textContent='Reading wallet balances…';
  try{
-  const bal=await solanaRpc('getBalance',[addr]);
-  let solQty=((bal&&bal.value)||0)/1e9;
-  let tokens=[];
-  for(const prog of TOKEN_PROGRAMS){
-   const res=await solanaRpc('getTokenAccountsByOwner',[addr,{programId:prog},{encoding:'jsonParsed'}]);
-   tokens=tokens.concat(parseTokenAccounts(res));
+  // Primary source: Jupiter holdings API (browser-friendly). The public
+  // Solana RPC 403s browser origins and free RPCs rate-limit
+  // getTokenAccountsByOwner, so RPC is only the fallback.
+  let solQty=0;let tokens=[];
+  try{
+   const hr=await fetch('https://api.jup.ag/ultra/v1/holdings/'+encodeURIComponent(addr));
+   if(!hr.ok)throw new Error('Jupiter holdings HTTP '+hr.status);
+   const hj=await hr.json();
+   solQty=parseFloat(hj.uiAmountString!=null?hj.uiAmountString:hj.uiAmount)||0;
+   Object.keys(hj.tokens||{}).forEach(mint=>{
+    (hj.tokens[mint]||[]).forEach(acc=>{
+     const qty=parseFloat(acc.uiAmountString!=null?acc.uiAmountString:acc.uiAmount);
+     if(qty>0)tokens.push({mint:mint,qty:qty});
+    });
+   });
+  }catch(jupErr){
+   const bal=await solanaRpc('getBalance',[addr]);
+   solQty=((bal&&bal.value)||0)/1e9;
+   for(const prog of TOKEN_PROGRAMS){
+    const res=await solanaRpc('getTokenAccountsByOwner',[addr,{programId:prog},{encoding:'jsonParsed'}]);
+    tokens=tokens.concat(parseTokenAccounts(res));
+   }
   }
   // Aggregate again across both token programs; wrapped SOL counts as SOL.
   const byMint={};
