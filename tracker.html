@@ -125,6 +125,23 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 <p class="note" id="status">Prices update in real time: CEX symbols stream live (Binance/OKX WebSocket, MEXC futures WebSocket, REST fallback), DEX tokens refresh via Dexscreener every ~10s. Each card shows its source and how fresh the price is — stale prices are flagged, never dressed as live. Alarms evaluate on every update but only while this page is open (updates pause in a hidden tab); 24/7 alerts are the paid backend feature.</p>
 </div>
 
+<div class="card" id="walletCard">
+<h2 style="margin:0">Import Solana wallet <span class="small">(read-only)</span></h2>
+<p class="note">Paste any Solana address — no connection, no signature, nothing can move. Balances are read from the public Solana RPC, prices/market cap/liquidity from Dexscreener, and each holding becomes a spot position here. Imported positions mirror the wallet and don't use your free manual slots. New tokens enter at the current price (edit the entry afterwards to your real cost); re-importing preserves entries you already set and only updates quantity and price. Deleting an imported position only lasts until the next refresh — sell it on-chain or import a different wallet to clear it.</p>
+<div class="grid">
+<div><label>Solana wallet address</label><input id="walletAddr" placeholder="Paste Solana address…" autocomplete="off" spellcheck="false"></div>
+<div><label>&nbsp;</label><div class="toolbar"><button onclick="importWallet()" id="walletImportBtn" style="margin:0">Import wallet →</button>
+<button class="ghost" onclick="refreshWallet()" id="walletRefreshBtn" style="margin:0">↻ Refresh wallet</button></div></div>
+</div>
+<p class="note" id="walletStatus"></p>
+<div class="stats" id="walletStats" style="display:none">
+<div class="stat"><span>Wallet total</span><b id="wTotal">—</b></div>
+<div class="stat"><span>Imported PnL</span><b id="wPnl">—</b></div>
+<div class="stat"><span>Holdings tracked</span><b id="wCount">—</b></div>
+<div class="stat"><span>Wallet</span><b id="wAddr" style="font-size:14px;word-break:break-all">—</b></div>
+</div>
+</div>
+
 <div class="card" id="accountCard">
 <h2 style="margin:0">Account &amp; 24/7 alerts</h2>
 <div id="accountBody"><p class="note">Accounts are coming — <a href="index.html#waitlist" style="color:#3dff8f">join the waitlist</a> to get cloud sync and Telegram alerts when TP/stop hits, page closed.</p></div>
@@ -232,7 +249,7 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 <button class="ghost later" onclick="closePaywall()">Maybe later</button>
 </div></div>
 
-<p class="note" style="margin-top:22px">Exit Radar Tracker prototype — part of the same product as <a href="index.html" style="color:#3dff8f">Exit Radar</a>. Positions live in your browser only (localStorage); nothing is sent anywhere, no wallet connection. Alarms in this prototype only work while the page is open — the paid plan adds 24/7 server-side alerts. Not financial advice.</p>
+<p class="note" style="margin-top:22px">Exit Radar Tracker prototype — part of the same product as <a href="index.html" style="color:#3dff8f">Exit Radar</a>. Positions live in your browser only (localStorage); wallet import is read-only by public address — no wallet connection, no signature, nothing can move. Alarms in this prototype only work while the page is open — the paid plan adds 24/7 server-side alerts. Not financial advice.</p>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -258,7 +275,10 @@ let cloudPlan='free', cloudUser=null, cloudSb=null, cloudSyncTimer=null;
 function planLimitNow(){return cloudPlan==='hunter'?200:cloudPlan==='trader'?50:FREE_LIMIT}
 function isPaidPlan(){return cloudPlan==='trader'||cloudPlan==='hunter'}
 function track(name){try{if(window.goatcounter&&typeof window.goatcounter.count==='function')window.goatcounter.count({path:'event/'+name,title:name,event:true})}catch(e){}}
-function userCount(){return positions.filter(p=>!p.example).length}
+// Wallet-imported positions are a read-only mirror of an on-chain wallet, not
+// manual tracking slots, so they never count toward the free limit and the
+// first import is never blocked. Manual positions keep the 2-free rule.
+function userCount(){return positions.filter(p=>!p.example&&!p.walletImport).length}
 function canAddUser(){return userCount()<planLimitNow()}
 const PAYWALL_COPY={
  limit:['Free plan tracks 2 positions','You hit the free limit — example positions never count, and nothing you saved gets deleted. Paid plans unlock the part that watches while you sleep:'],
@@ -392,7 +412,7 @@ function render(){
   const w=sorted[sorted.length-1];
   $('tWorst').innerHTML=esc(w.symbol)+' <span class="'+(pnlPct(w)>=0?'ok':'bad')+'">'+fmtPct(pnlPct(w))+'</span>';
  }else{$('tBest').textContent='—';$('tWorst').textContent='—'}
- renderPlanBar();renderList();renderShow();renderLog();
+ renderPlanBar();renderList();renderShow();renderLog();renderWalletSummary();
 }
 function posCard(p){
  const st=state(p), pc=pnlPct(p), pu=pnlUsd(p);
@@ -400,7 +420,7 @@ function posCard(p){
  return '<div class="pos'+(st==='tp'?' hit-tp':st==='sl'?' hit-sl':'')+'">'
  +'<div class="poshead">'+avatarHtml(p)
  +'<div><div class="posname">$'+esc(p.symbol)+'</div><div class="small"><span class="'+(p.flash||'')+'">'+fmtPrice(p.current)+'</span> now · entry '+fmtPrice(p.entry)+' <span class="ago">'+agoText(p)+'</span></div></div>'
- +'<span class="venue">'+esc(p.venue||'—')+'</span>'+typeBadge(p)+sourceBadge(p)+(p.example?'<span class="ex">EXAMPLE</span>':'')+badge
+ +'<span class="venue">'+esc(p.venue||'—')+'</span>'+typeBadge(p)+sourceBadge(p)+(p.example?'<span class="ex">EXAMPLE</span>':'')+(p.walletImport?'<span class="src">👛 WALLET</span>':'')+badge
  +'<div class="pnl"><b class="'+(pu>=0?'ok':'bad')+'">'+fmtUsd(pu)+'</b><span class="'+(pc>=0?'ok':'bad')+'">'+fmtPct(pc)+'</span></div></div>'
  +'<div class="bar"><i style="width:'+(progress(p)*100).toFixed(1)+'%"></i></div>'
  +'<div class="barlabels"><span>🛑 SL '+fmtPrice(p.sl)+' ('+distToSl(p).toFixed(1)+'% room)</span><span>🎯 TP '+fmtPrice(p.tp)+' ('+distToTp(p).toFixed(1)+'% to go)</span></div>'
@@ -409,6 +429,7 @@ function posCard(p){
  +'<div><span>Value now</span><b>'+fmtUsd(p.size+pu)+'</b></div>'
  +'<div><span>Token amount</span><b>'+amount(p).toLocaleString('en-US',{maximumFractionDigits:0})+'</b></div>'
  +'<div><span>Market cap</span><b>'+(p.mc?fmtMc(p.mc):'—')+'</b></div>'
+ +(p.liq?'<div><span>Pool liquidity</span><b>'+fmtMc(p.liq)+'</b></div>':'')
  +'<div><span>Price source</span><b>'+esc(sourceLabel(p))+'</b></div>'
  +(liqPrice(p)?'<div><span>Liq. price (approx)</span><b class="warn">'+fmtPrice(liqPrice(p))+'</b></div>':'')
  +(p.tpMc?'<div><span>TP target</span><b>'+fmtMc(p.tpMc)+' mcap</b></div>':'')
@@ -918,6 +939,191 @@ function checkAlarms(announce){
  if(fired){save();render()}
 }
 
+// ---- Import Solana wallet (read-only) ----
+// Reads balances from the public Solana RPC and prices/mcap/liquidity from
+// Dexscreener. No wallet connection or signature — an address is public data.
+// Merge rules: a holding already tracked from this wallet keeps its recorded
+// entry price and TP/SL (invested is recomputed as qty × entry so amount and
+// PnL stay exact); only quantity and current price update. A brand-new token
+// enters at the current price — the user edits the entry to their real cost.
+// Holdings that left the wallet are removed; importing a different wallet
+// replaces the previous wallet's imported positions (undo snapshot first).
+const LS_WALLET='exitRadarSolanaWallet';
+const SOLANA_RPC='https://api.mainnet-beta.solana.com';
+const TOKEN_PROGRAMS=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+const WSOL_MINT='So11111111111111111111111111111111111111112';
+let walletImporting=false;
+function isSolanaAddress(v){return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(v||'').trim())}
+async function solanaRpc(method,params){
+ const r=await fetch(SOLANA_RPC,{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({jsonrpc:'2.0',id:1,method:method,params:params})});
+ if(!r.ok)throw new Error('Solana RPC HTTP '+r.status);
+ const j=await r.json();
+ if(j.error)throw new Error('Solana RPC: '+(j.error.message||'error'));
+ return j.result;
+}
+function parseTokenAccounts(result){
+ // -> [{mint, qty}] aggregated per mint, zero balances dropped
+ const byMint={};
+ ((result&&result.value)||[]).forEach(row=>{
+  const info=row.account&&row.account.data&&row.account.data.parsed&&row.account.data.parsed.info;
+  if(!info||!info.mint||!info.tokenAmount)return;
+  const qty=parseFloat(info.tokenAmount.uiAmountString!=null?info.tokenAmount.uiAmountString:info.tokenAmount.uiAmount);
+  if(!(qty>0))return;
+  byMint[info.mint]=(byMint[info.mint]||0)+qty;
+ });
+ return Object.keys(byMint).map(mint=>({mint:mint,qty:byMint[mint]}));
+}
+async function dexPricesByMint(mints){
+ // tokens/v1/solana takes a comma list (max 30) and returns the best pair per
+ // mint. (latest/dex/tokens with a list only returns pairs for the first
+ // token, capped at 30 — verified live, it silently drops the rest.)
+ const out={};
+ const take=pr=>{
+  const mint=pr.baseToken&&pr.baseToken.address;
+  if(!mint||mints.indexOf(mint)<0)return;
+  const liq=(pr.liquidity&&pr.liquidity.usd)||0;
+  if(!out[mint]||liq>out[mint].liq){
+   out[mint]={price:parseFloat(pr.priceUsd),mc:pr.marketCap||pr.fdv||null,liq:liq,
+    symbol:(pr.baseToken.symbol||'').replace(/^\$/,''),name:pr.baseToken.name||'',
+    img:(pr.info&&pr.info.imageUrl)||'',dex:pr.dexId||''};
+  }
+ };
+ for(let i=0;i<mints.length;i+=30){
+  const chunk=mints.slice(i,i+30);
+  const r=await fetch('https://api.dexscreener.com/tokens/v1/solana/'+chunk.join(','));
+  if(!r.ok)throw new Error('Dexscreener HTTP '+r.status);
+  const j=await r.json();
+  (Array.isArray(j)?j:(j.pairs||[])).forEach(take);
+ }
+ // Fallback per mint for anything the batch missed.
+ for(const mint of mints){
+  if(out[mint]&&out[mint].price>0)continue;
+  try{
+   const r=await fetch('https://api.dexscreener.com/latest/dex/tokens/'+encodeURIComponent(mint));
+   if(!r.ok)continue;
+   const j=await r.json();
+   (j.pairs||[]).forEach(take);
+  }catch(e){/* counted as skipped upstream */}
+ }
+ return out;
+}
+function mergeWalletHoldings(wallet,holdings){
+ // holdings: [{mint,symbol,name,img,qty,price,mc,liq,dex}] priced, SOL first if present.
+ // Mutates `positions`; returns {added,updated,removed}.
+ let added=0,updated=0,removed=0;
+ const seen={};
+ holdings.forEach(h=>{
+  seen[h.mint]=true;
+  const existing=positions.find(p=>p.walletImport&&p.walletAddr===wallet&&p.mint===h.mint);
+  if(existing){
+   existing.qty=h.qty;existing.current=h.price;existing.mc=h.mc;existing.liq=h.liq;
+   existing.size=h.qty*existing.entry; // invested follows qty at the preserved entry
+   if(h.img)existing.img=h.img;
+   existing.updatedAt=Date.now();existing.armed=state(existing)==='open'?true:existing.armed;
+   updated++;
+  }else{
+   positions.push({id:uid(),symbol:h.symbol||'TOKEN',name:h.name||'',img:h.img||'',
+    venue:'Solana wallet',type:'spot',lev:1,
+    entry:h.price,current:h.price,size:h.qty*h.price,qty:h.qty,
+    tp:h.price*1.5,sl:h.price*0.7,tpMc:null,slMc:null,mc:h.mc,liq:h.liq,
+    sourceType:h.mint===WSOL_MINT?'cex':'dex',
+    exchange:'binance',pair:h.mint===WSOL_MINT?'SOLUSDT':'',
+    addr:h.mint===WSOL_MINT?'':h.mint,mint:h.mint,
+    walletImport:true,walletAddr:wallet,example:false,armed:true,updatedAt:Date.now()});
+   added++;
+  }
+ });
+ const before=positions.length;
+ positions=positions.filter(p=>!(p.walletImport&&p.walletAddr===wallet&&!seen[p.mint]));
+ removed=before-positions.length;
+ return{added:added,updated:updated,removed:removed};
+}
+async function importWallet(addrOverride){
+ if(walletImporting)return;
+ const addr=String(addrOverride||$('walletAddr').value||'').trim();
+ const status=$('walletStatus');
+ if(!isSolanaAddress(addr)){status.textContent='That does not look like a Solana address (base58, 32–44 chars). Paste the wallet public address — never a seed phrase or private key.';return}
+ walletImporting=true;
+ const btn=$('walletImportBtn');btn.disabled=true;btn.textContent='Importing…';
+ status.textContent='Reading wallet from Solana RPC…';
+ try{
+  const bal=await solanaRpc('getBalance',[addr]);
+  let solQty=((bal&&bal.value)||0)/1e9;
+  let tokens=[];
+  for(const prog of TOKEN_PROGRAMS){
+   const res=await solanaRpc('getTokenAccountsByOwner',[addr,{programId:prog},{encoding:'jsonParsed'}]);
+   tokens=tokens.concat(parseTokenAccounts(res));
+  }
+  // Aggregate again across both token programs; wrapped SOL counts as SOL.
+  const byMint={};
+  tokens.forEach(t=>{byMint[t.mint]=(byMint[t.mint]||0)+t.qty});
+  if(byMint[WSOL_MINT]){solQty+=byMint[WSOL_MINT];delete byMint[WSOL_MINT]}
+  const mints=Object.keys(byMint);
+  status.textContent='Found '+solQty.toFixed(4)+' SOL and '+mints.length+' token balance'+(mints.length===1?'':'s')+'. Fetching prices from Dexscreener…';
+  const prices=await dexPricesByMint([WSOL_MINT].concat(mints));
+  const holdings=[];let skipped=0;
+  if(solQty>0&&prices[WSOL_MINT]&&prices[WSOL_MINT].price>0){
+   holdings.push(Object.assign({mint:WSOL_MINT,qty:solQty,symbol:'SOL',name:'Solana'},prices[WSOL_MINT]));
+  }else if(solQty>0){skipped++}
+  mints.forEach(mint=>{
+   const pr=prices[mint];
+   if(!pr||!(pr.price>0)||byMint[mint]*pr.price<0.01){skipped++;return} // no pair or <$0.01 dust
+   holdings.push(Object.assign({mint:mint,qty:byMint[mint]},pr));
+  });
+  holdings.sort((a,b)=>b.qty*b.price-a.qty*a.price);
+  const capped=holdings.slice(0,20); // top 20 by USD value; dust beyond that is noise
+  if(holdings.length>capped.length)skipped+=holdings.length-capped.length;
+  // Switching wallets replaces the previous wallet's imported positions.
+  const prevWallet=localStorage.getItem(LS_WALLET);
+  if(prevWallet&&prevWallet!==addr&&positions.some(p=>p.walletImport&&p.walletAddr===prevWallet)){
+   snapshotForUndo('Imported a different wallet');
+   positions=positions.filter(p=>!(p.walletImport&&p.walletAddr===prevWallet));
+  }
+  const res=mergeWalletHoldings(addr,capped);
+  try{localStorage.setItem(LS_WALLET,addr)}catch(e){}
+  $('walletAddr').value=addr;
+  save();render();checkAlarms(false);restartFeeds();
+  const total=capped.reduce((a,h)=>a+h.qty*h.price,0);
+  status.textContent='Wallet imported: '+capped.length+' holding'+(capped.length===1?'':'s')+' tracked ('+res.added+' new, '+res.updated+' updated'+(res.removed?', '+res.removed+' removed (left the wallet)':'')+'), total '+fmtUsd(total)+'.'
+   +(skipped?' '+skipped+' balance'+(skipped===1?'':'s')+' skipped (no Dexscreener pair or under $0.01 dust).':'')
+   +' New tokens entered at current price — edit a position to set your real entry.';
+  track('wallet_imported');
+ }catch(e){
+  status.textContent='Import failed: '+((e&&e.message)?e.message:String(e))+'. Check the address and your connection, then try Refresh wallet.';
+ }finally{
+  walletImporting=false;btn.disabled=false;btn.textContent='Import wallet →';
+ }
+}
+function refreshWallet(){
+ const addr=($('walletAddr').value||'').trim()||localStorage.getItem(LS_WALLET)||'';
+ if(!addr){$('walletStatus').textContent='No wallet saved yet — paste an address and hit Import wallet first.';return}
+ importWallet(addr);
+}
+function renderWalletSummary(){
+ const stats=$('walletStats');if(!stats)return;
+ const imported=positions.filter(p=>p.walletImport);
+ if(!imported.length){stats.style.display='none';return}
+ const total=imported.reduce((a,p)=>a+(p.qty!=null?p.qty*p.current:p.size+pnlUsd(p)),0);
+ const pnl=imported.reduce((a,p)=>a+pnlUsd(p),0);
+ const invested=imported.reduce((a,p)=>a+p.size,0);
+ stats.style.display='';
+ $('wTotal').textContent=fmtUsd(total);
+ const wp=$('wPnl');wp.textContent=fmtUsd(pnl)+' ('+fmtPct(invested?pnl/invested*100:0)+')';
+ wp.className=pnl>=0?'ok':'bad';
+ $('wCount').textContent=imported.length;
+ $('wAddr').textContent=imported[0].walletAddr||'';
+}
+function walletInit(){
+ let saved=null;try{saved=localStorage.getItem(LS_WALLET)}catch(e){}
+ if(saved)$('walletAddr').value=saved;
+ const fromUrl=new URLSearchParams(location.search).get('wallet');
+ if(fromUrl&&isSolanaAddress(fromUrl.trim())){
+  $('walletAddr').value=fromUrl.trim();
+  importWallet(fromUrl.trim()); // ?wallet=ADDRESS imports automatically on open
+ }
+}
+
 // ---- Cloud account (progressive: inert unless SUPABASE_* constants are filled) ----
 function toggleAlerts24(id){
  const p=positions.find(x=>x.id===id);if(!p)return;
@@ -1011,5 +1217,5 @@ function cloudInit(){
  document.head.appendChild(s);
 }
 
-sourceTypeChanged();setType('long');updateHints();load();render();checkAlarms(false);render();restartFeeds();showUndoBar();cloudInit();
+sourceTypeChanged();setType('long');updateHints();load();render();checkAlarms(false);render();restartFeeds();showUndoBar();cloudInit();walletInit();
 </script></body></html>
