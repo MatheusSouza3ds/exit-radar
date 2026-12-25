@@ -43,6 +43,13 @@ button.small{margin:0;padding:8px 12px;font-size:13px}
 .posactions .manual{display:flex;gap:8px;align-items:end}
 .posactions input{width:150px;padding:9px 11px;font-size:14px}
 .posactions label{margin:0 0 4px}
+a.chartbtn{display:inline-block;background:#162231;color:#3dff8f;border:1px solid #1e4d33;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:800;text-decoration:none}
+a.chartbtn:hover{border-color:#3dff8f}
+#walletChartWrap{margin-top:16px;background:#090e14;border:1px solid #1c2938;border-radius:14px;padding:14px}
+#walletChartHead{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+#walletChartHead b{font-size:15px}
+#walletChart{width:100%;height:180px;display:block;margin-top:8px}
+#walletChartMeta{margin:8px 0 0;font-size:13px}
 #alarmBanner{position:sticky;top:12px;z-index:10;border-radius:16px;padding:16px 18px;margin-top:18px;font-weight:900;font-size:19px;display:none}
 #alarmBanner.tp{background:#0c2b18;border:1px solid #3dff8f;color:#3dff8f}
 #alarmBanner.sl{background:#2b0c12;border:1px solid #ff5d73;color:#ff5d73}
@@ -139,6 +146,11 @@ details{margin-top:16px}summary{cursor:pointer;color:#9fb3c8;font-size:14px}
 <div class="stat"><span>Imported PnL</span><b id="wPnl">—</b></div>
 <div class="stat"><span>Holdings tracked</span><b id="wCount">—</b></div>
 <div class="stat"><span>Wallet</span><b id="wAddr" style="font-size:14px;word-break:break-all">—</b></div>
+</div>
+<div id="walletChartWrap" style="display:none">
+<div id="walletChartHead"><b>Wallet value over time</b><span class="small" id="walletChartChange"></span></div>
+<canvas id="walletChart" height="180" aria-label="Imported wallet total value history chart"></canvas>
+<p class="note" id="walletChartMeta"></p>
 </div>
 </div>
 
@@ -414,6 +426,37 @@ function render(){
  }else{$('tBest').textContent='—';$('tWorst').textContent='—'}
  renderPlanBar();renderList();renderShow();renderLog();renderWalletSummary();
 }
+// ---- Chart link per position (opens the venue chart in a new tab) ----
+function splitPair(pair,symbol){
+ let raw=String(pair||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(!raw&&symbol)raw=String(symbol).toUpperCase().replace(/[^A-Z0-9]/g,'')+'USDT';
+ const quotes=['USDT','USDC','USD','BTC','ETH'];
+ for(const q of quotes){if(raw.length>q.length&&raw.endsWith(q))return{base:raw.slice(0,-q.length),quote:q}}
+ return{base:raw,quote:'USDT'};
+}
+function chartUrl(p){
+ // Imported SOL trades on Binance; other imported holdings chart on Dexscreener by mint.
+ if(p.walletImport&&(p.mint===WSOL_MINT||p.symbol==='SOL'))return 'https://www.binance.com/en/trade/SOL_USDT?type=spot';
+ const addr=p.addr||p.mint||'';
+ if(p.sourceType==='dex'||addr){
+  const chain=p.chain||'solana';
+  if(p.pairAddress)return 'https://dexscreener.com/'+encodeURIComponent(chain)+'/'+encodeURIComponent(p.pairAddress);
+  if(addr&&chain)return 'https://dexscreener.com/'+encodeURIComponent(chain)+'/'+encodeURIComponent(addr);
+  if(addr)return 'https://dexscreener.com/search?q='+encodeURIComponent(addr);
+ }
+ if(p.sourceType==='cex'||p.pair){
+  const pr=splitPair(p.pair,p.symbol),fut=p.type==='long'||p.type==='short';
+  switch(String(p.exchange||'').toLowerCase()){
+   case 'binance':return 'https://www.binance.com/en/trade/'+pr.base+'_'+pr.quote+'?type=spot';
+   case 'mexc':return fut?'https://futures.mexc.com/exchange/'+pr.base+'_'+pr.quote:'https://www.mexc.com/exchange/'+pr.base+'_'+pr.quote;
+   case 'okx':return fut?'https://www.okx.com/trade-swap/'+pr.base.toLowerCase()+'-'+pr.quote.toLowerCase()+'-swap':'https://www.okx.com/trade-spot/'+pr.base.toLowerCase()+'-'+pr.quote.toLowerCase();
+   case 'weex':return 'https://www.weex.com/trade/'+pr.base+'-'+pr.quote;
+   case 'bybit':return fut?'https://www.bybit.com/trade/usdt/'+pr.base+pr.quote:'https://www.bybit.com/trade/spot/'+pr.base+'/'+pr.quote;
+   case 'gate':return fut?'https://www.gate.io/futures/'+pr.quote+'/'+pr.base+'_'+pr.quote:'https://www.gate.io/trade/'+pr.base+'_'+pr.quote;
+  }
+ }
+ return 'https://dexscreener.com/search?q='+encodeURIComponent(p.symbol||addr||'');
+}
 function posCard(p){
  const st=state(p), pc=pnlPct(p), pu=pnlUsd(p);
  const badge=st==='tp'?'<span class="venue" style="color:#3dff8f;border-color:#3dff8f">🎯 TAKE PROFIT HIT</span>':st==='sl'?'<span class="venue" style="color:#ff5d73;border-color:#ff5d73">🛑 STOP LOSS HIT</span>':'';
@@ -438,6 +481,7 @@ function posCard(p){
  +'<div class="posactions">'
  +'<div class="manual"><div><label>Set current price</label><input id="mp-'+p.id+'" type="number" step="any" min="0" value="'+p.current+'"></div>'
  +'<button class="ghost small" onclick="manualPrice(\''+p.id+'\')">Update</button></div>'
+ +'<a class="chartbtn" href="'+esc(chartUrl(p))+'" target="_blank" rel="noopener noreferrer" title="Open chart in a new tab">📈 Chart</a>'
  +(p.example?'':'<button class="ghost small" onclick="toggleAlerts24(\''+p.id+'\')">'+(p.alerts24?'🔔 24/7 alerts on':'🔒 24/7 alerts')+'</button>')
  +'<button class="ghost small" onclick="editPosition(\''+p.id+'\')">Edit</button>'
  +'<button class="ghost small" onclick="deletePosition(\''+p.id+'\')">Delete</button>'
@@ -838,13 +882,13 @@ function startRestFallbacks(){
 async function fetchDex(p){
  try{
   const r=await fetch('/api/check?address='+encodeURIComponent(p.addr));
-  if(r.ok){const j=await r.json();if(j.pair&&j.pair.priceUsd)return{price:parseFloat(j.pair.priceUsd),img:(j.pair.info&&j.pair.info.imageUrl)||'',symbol:(j.pair.baseToken&&j.pair.baseToken.symbol)||'',mc:j.pair.marketCap||j.pair.fdv||null}}
+  if(r.ok){const j=await r.json();if(j.pair&&j.pair.priceUsd)return{price:parseFloat(j.pair.priceUsd),img:(j.pair.info&&j.pair.info.imageUrl)||'',symbol:(j.pair.baseToken&&j.pair.baseToken.symbol)||'',mc:j.pair.marketCap||j.pair.fdv||null,pairAddress:j.pair.pairAddress||'',chain:j.pair.chainId||''}}
  }catch(e){}
  const r=await fetch('https://api.dexscreener.com/latest/dex/tokens/'+encodeURIComponent(p.addr));
  const j=await r.json();
  const pairs=(j.pairs||[]).sort((x,y)=>((y.liquidity&&y.liquidity.usd)||0)-((x.liquidity&&x.liquidity.usd)||0));
  if(!pairs.length)throw new Error('no pair');
- return{price:parseFloat(pairs[0].priceUsd),img:(pairs[0].info&&pairs[0].info.imageUrl)||'',symbol:(pairs[0].baseToken&&pairs[0].baseToken.symbol)||'',mc:pairs[0].marketCap||pairs[0].fdv||null};
+ return{price:parseFloat(pairs[0].priceUsd),img:(pairs[0].info&&pairs[0].info.imageUrl)||'',symbol:(pairs[0].baseToken&&pairs[0].baseToken.symbol)||'',mc:pairs[0].marketCap||pairs[0].fdv||null,pairAddress:pairs[0].pairAddress||'',chain:pairs[0].chainId||''};
 }
 async function fetchCexOnce(exchange,pair){
  // Try the chosen exchange first, then fall back to the others — the label says which one answered.
@@ -876,7 +920,7 @@ function startDexPoll(){
  const tick=async()=>{
   if(!feeds.running)return;
   for(const p of positions.filter(x=>x.sourceType==='dex'&&x.addr)){
-   try{const got=await fetchDex(p);applyPrice(p,got.price,'poll',got.img,got.mc)}catch(e){/* stale flag covers failure */}
+   try{const got=await fetchDex(p);if(got.pairAddress)p.pairAddress=got.pairAddress;if(got.chain)p.chain=got.chain;applyPrice(p,got.price,'poll',got.img,got.mc)}catch(e){/* stale flag covers failure */}
   }
  };
  tick();
@@ -986,7 +1030,7 @@ async function dexPricesByMint(mints){
   if(!out[mint]||liq>out[mint].liq){
    out[mint]={price:parseFloat(pr.priceUsd),mc:pr.marketCap||pr.fdv||null,liq:liq,
     symbol:(pr.baseToken.symbol||'').replace(/^\$/,''),name:pr.baseToken.name||'',
-    img:(pr.info&&pr.info.imageUrl)||'',dex:pr.dexId||''};
+    img:(pr.info&&pr.info.imageUrl)||'',dex:pr.dexId||'',pairAddress:pr.pairAddress||'',chain:pr.chainId||'solana'};
   }
  };
  for(let i=0;i<mints.length;i+=30){
@@ -1017,7 +1061,7 @@ function mergeWalletHoldings(wallet,holdings){
   seen[h.mint]=true;
   const existing=positions.find(p=>p.walletImport&&p.walletAddr===wallet&&p.mint===h.mint);
   if(existing){
-   existing.qty=h.qty;existing.current=h.price;existing.mc=h.mc;existing.liq=h.liq;
+   existing.qty=h.qty;existing.current=h.price;existing.mc=h.mc;existing.liq=h.liq;if(h.pairAddress)existing.pairAddress=h.pairAddress;if(h.chain)existing.chain=h.chain;
    existing.size=h.qty*existing.entry; // invested follows qty at the preserved entry
    if(h.img)existing.img=h.img;
    existing.updatedAt=Date.now();existing.armed=state(existing)==='open'?true:existing.armed;
@@ -1030,7 +1074,7 @@ function mergeWalletHoldings(wallet,holdings){
     sourceType:h.mint===WSOL_MINT?'cex':'dex',
     exchange:'binance',pair:h.mint===WSOL_MINT?'SOLUSDT':'',
     addr:h.mint===WSOL_MINT?'':h.mint,mint:h.mint,
-    walletImport:true,walletAddr:wallet,example:false,armed:true,updatedAt:Date.now()});
+    pairAddress:h.pairAddress||'',chain:h.chain||'solana',walletImport:true,walletAddr:wallet,example:false,armed:true,updatedAt:Date.now()});
    added++;
   }
  });
@@ -1099,6 +1143,7 @@ async function importWallet(addrOverride){
   const res=mergeWalletHoldings(addr,capped);
   try{localStorage.setItem(LS_WALLET,addr)}catch(e){}
   $('walletAddr').value=addr;
+  recordWalletSnapshot(true);
   save();render();checkAlarms(false);restartFeeds();
   const total=capped.reduce((a,h)=>a+h.qty*h.price,0);
   status.textContent='Wallet imported: '+capped.length+' holding'+(capped.length===1?'':'s')+' tracked ('+res.added+' new, '+res.updated+' updated'+(res.removed?', '+res.removed+' removed (left the wallet)':'')+'), total '+fmtUsd(total)+'.'
@@ -1116,11 +1161,101 @@ function refreshWallet(){
  if(!addr){$('walletStatus').textContent='No wallet saved yet — paste an address and hit Import wallet first.';return}
  importWallet(addr);
 }
+// ---- Wallet value history (local snapshots, per wallet address) ----
+// History only exists from the first snapshot onward and only grows while
+// this page is open or on import/refresh — there is no server-side backfill.
+// Stored per address so switching wallets never mixes two histories.
+const LS_WALLET_HISTORY='exitRadarWalletHistory';
+const WALLET_HISTORY_MAX=500;
+function walletHistoryAll(){
+ try{const j=JSON.parse(localStorage.getItem(LS_WALLET_HISTORY)||'{}');return (j&&typeof j==='object'&&!Array.isArray(j))?j:{}}catch(e){return {}}
+}
+function walletHistory(addr){
+ const all=walletHistoryAll();
+ const list=addr&&Array.isArray(all[addr])?all[addr]:[];
+ return list.filter(pt=>pt&&isFinite(pt.t)&&isFinite(pt.v));
+}
+function importedTotal(){
+ return positions.filter(p=>p.walletImport)
+  .reduce((a,p)=>a+(p.qty!=null?p.qty*p.current:p.size+pnlUsd(p)),0);
+}
+function recordWalletSnapshot(force){
+ const imported=positions.filter(p=>p.walletImport);
+ if(!imported.length)return false;
+ const addr=imported[0].walletAddr||localStorage.getItem(LS_WALLET)||'';
+ if(!addr)return false;
+ const total=importedTotal();
+ if(!(total>0))return false;
+ const now=Date.now();
+ const all=walletHistoryAll();
+ const list=Array.isArray(all[addr])?all[addr]:[];
+ const last=list[list.length-1];
+ // Periodic points at most every ~55s; import/refresh (force) always records,
+ // unless it lands within 5s of the previous point (double-import guard).
+ if(last&&now-last.t<(force?5000:55000))return false;
+ list.push({t:now,v:total});
+ all[addr]=list.slice(-WALLET_HISTORY_MAX);
+ try{localStorage.setItem(LS_WALLET_HISTORY,JSON.stringify(all))}catch(e){return false}
+ return true;
+}
+function drawWalletChart(addr){
+ const wrap=$('walletChartWrap'),canvas=$('walletChart'),meta=$('walletChartMeta'),chg=$('walletChartChange');
+ if(!wrap||!canvas)return;
+ const imported=positions.filter(p=>p.walletImport);
+ if(!imported.length){wrap.style.display='none';return}
+ wrap.style.display='';
+ const pts=walletHistory(addr||imported[0].walletAddr);
+ const ctx=canvas.getContext&&canvas.getContext('2d');
+ if(!ctx)return;
+ const dpr=(typeof window!=='undefined'&&window.devicePixelRatio)||1;
+ const W=canvas.clientWidth||640,H=canvas.clientHeight||180;
+ if(canvas.width!==Math.round(W*dpr))canvas.width=Math.round(W*dpr);
+ if(canvas.height!==Math.round(H*dpr))canvas.height=Math.round(H*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.clearRect(0,0,W,H);
+ if(pts.length<2){
+  chg.textContent='';
+  meta.textContent='Wallet history builds as you open or refresh this page — snapshots are saved locally every minute while it stays open.'+(pts.length?(' One point so far: '+fmtUsd(pts[0].v)+'.'):' No points yet.');
+  ctx.fillStyle='#8ea3b8';ctx.font='13px system-ui,sans-serif';ctx.textAlign='center';
+  ctx.fillText('Not enough history yet — keep the page open or hit Refresh wallet.',W/2,H/2);
+  return;
+ }
+ const vals=pts.map(pt=>pt.v);
+ let min=Math.min.apply(null,vals),max=Math.max.apply(null,vals);
+ if(max-min<Math.max(0.01,max*0.001)){const pad=Math.max(0.01,max*0.005);min-=pad;max+=pad}
+ const padL=8,padR=8,padT=14,padB=22;
+ const x=i=>padL+(W-padL-padR)*(pts.length===1?0.5:i/(pts.length-1));
+ const y=v=>padT+(H-padT-padB)*(1-(v-min)/(max-min));
+ const first=pts[0].v,last=pts[pts.length-1].v;
+ const up=last>=first,color=up?'#3dff8f':'#ff5d73';
+ // gridlines at min/max
+ ctx.strokeStyle='#1c2938';ctx.lineWidth=1;
+ [min,max].forEach(v=>{ctx.beginPath();ctx.moveTo(padL,y(v));ctx.lineTo(W-padR,y(v));ctx.stroke()});
+ // area + line
+ ctx.beginPath();
+ pts.forEach((pt,i)=>{if(i===0)ctx.moveTo(x(i),y(pt.v));else ctx.lineTo(x(i),y(pt.v))});
+ ctx.lineTo(x(pts.length-1),H-padB);ctx.lineTo(x(0),H-padB);ctx.closePath();
+ ctx.fillStyle=up?'rgba(61,255,143,0.12)':'rgba(255,93,115,0.12)';ctx.fill();
+ ctx.beginPath();
+ pts.forEach((pt,i)=>{if(i===0)ctx.moveTo(x(i),y(pt.v));else ctx.lineTo(x(i),y(pt.v))});
+ ctx.strokeStyle=color;ctx.lineWidth=2;ctx.lineJoin='round';ctx.stroke();
+ // last point
+ ctx.beginPath();ctx.arc(x(pts.length-1),y(last),3.5,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+ // labels: max/min left, time range bottom
+ ctx.fillStyle='#8ea3b8';ctx.font='11px system-ui,sans-serif';
+ ctx.textAlign='left';ctx.fillText(fmtUsd(max),padL,11);
+ ctx.fillText(fmtUsd(Math.min.apply(null,vals)),padL,H-padB+13);
+ const fmtT=t=>new Date(t).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+ ctx.textAlign='right';ctx.fillText(fmtT(pts[0].t)+' → '+fmtT(pts[pts.length-1].t),W-padR,H-4);
+ const diff=last-first,pct=first?diff/first*100:0;
+ chg.innerHTML='<span class="'+(up?'ok':'bad')+'">'+fmtUsd(last)+' · '+(diff>=0?'+':'')+fmtUsd(diff)+' ('+fmtPct(pct)+') in period</span>';
+ meta.textContent=pts.length+' local snapshots · min '+fmtUsd(Math.min.apply(null,vals))+' · max '+fmtUsd(Math.max.apply(null,vals))+' · now '+fmtUsd(last)+'. History starts at your first snapshot and only grows while this page is open or on refresh.';
+}
 function renderWalletSummary(){
  const stats=$('walletStats');if(!stats)return;
  const imported=positions.filter(p=>p.walletImport);
- if(!imported.length){stats.style.display='none';return}
- const total=imported.reduce((a,p)=>a+(p.qty!=null?p.qty*p.current:p.size+pnlUsd(p)),0);
+ if(!imported.length){stats.style.display='none';const w=$('walletChartWrap');if(w)w.style.display='none';return}
+ const total=importedTotal();
  const pnl=imported.reduce((a,p)=>a+pnlUsd(p),0);
  const invested=imported.reduce((a,p)=>a+p.size,0);
  stats.style.display='';
@@ -1129,8 +1264,14 @@ function renderWalletSummary(){
  wp.className=pnl>=0?'ok':'bad';
  $('wCount').textContent=imported.length;
  $('wAddr').textContent=imported[0].walletAddr||'';
+ drawWalletChart(imported[0].walletAddr);
 }
+let walletSnapshotTimer=null;
 function walletInit(){
+ if(!walletSnapshotTimer)walletSnapshotTimer=setInterval(()=>{
+  if(document.hidden)return;
+  if(recordWalletSnapshot(false))drawWalletChart();
+ },60000);
  let saved=null;try{saved=localStorage.getItem(LS_WALLET)}catch(e){}
  if(saved)$('walletAddr').value=saved;
  const fromUrl=new URLSearchParams(location.search).get('wallet');
