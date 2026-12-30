@@ -235,17 +235,17 @@ async function joinWaitlist(){
  }
  $('waitStatus').textContent='Sending…';
  try{
-  const r=await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(WAITLIST_EMAIL),{
+   const r=await fetch('/api/waitlist',{
    method:'POST',
-   headers:{'Content-Type':'application/json','Accept':'application/json'},
-   body:JSON.stringify({email:email,handle:handle||'-',alert_wanted:alertWanted,source:'exit-radar-waitlist',_subject:'Exit Radar waitlist signup'})
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:email,handle:handle,alert_wanted:alertWanted})
   });
   const j=await r.json().catch(()=>({}));
-  if(r.ok&&(j.success===true||j.success==='true')){
+  if(r.ok&&j.ok===true){
    $('waitStatus').textContent='You are on the list. We will email you when alerts open — no spam before that.';
    $('waitEmail').value='';$('waitHandle').value='';
   }else{
-   throw new Error('FormSubmit did not confirm');
+   throw new Error('Waitlist API did not confirm');
   }
  }catch(e){
   const subject=encodeURIComponent('Exit Radar waitlist signup');
