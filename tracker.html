@@ -280,8 +280,8 @@ const EXAMPLES=[
 const FREE_LIMIT=2;
 // ---- Cloud (Supabase) — placeholders = accounts off, free static behavior unchanged.
 // Fill both after creating the Supabase project (see BACKEND-SETUP.md). Anon key is public-safe (RLS protects data).
-const SUPABASE_URL='REPLACE_WITH_SUPABASE_URL';
-const SUPABASE_ANON_KEY='REPLACE_WITH_SUPABASE_ANON_KEY';
+const SUPABASE_URL='https://jxuevhejceyngrbjmuoe.supabase.co';
+const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp4dWV2aGVqY2V5bmdyYmptdW9lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2MzMyODksImV4cCI6MjExNDIwOTI4OX0.nSdVhJcxuIll4YXugzKZy5ep1xdho232YwR9O9YsLDE';
 const CLOUD_ON=SUPABASE_URL.indexOf('REPLACE')!==0&&SUPABASE_ANON_KEY.indexOf('REPLACE')!==0;
 let cloudPlan='free', cloudUser=null, cloudSb=null, cloudSyncTimer=null;
 function planLimitNow(){return cloudPlan==='hunter'?200:cloudPlan==='trader'?50:FREE_LIMIT}
